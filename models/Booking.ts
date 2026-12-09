@@ -9,13 +9,18 @@ export type BookingSource =
   | "ADMIN";
 
 export type BookingStatus =
-  | "PENDING"
+  | "PENDING_APPROVAL"
+  | "APPROVED"
   | "CONFIRMED"
   | "CANCELLED"
-  | "COMPLETED";
+  | "REJECTED"
+  | "EXPIRED"
+  | "COMPLETED"
+  | "PENDING";
 
 export type PaymentStatus =
   | "UNPAID"
+  | "PARTIALLY_PAID"
   | "PENDING"
   | "PAID"
   | "FAILED"
@@ -33,6 +38,42 @@ export interface IBooking extends Document {
   checkOut: Date;
   guests: number;
   totalAmount: number;
+  amountPaid: number;
+  remainingAmount: number;
+  paymentOptionSelected?: "ADVANCE" | "FULL" | "BALANCE";
+  rejectionReason?: string;
+  adminApproval?: {
+    approvedBy?: string;
+    approvedAt?: Date;
+    rejectedBy?: string;
+    rejectedAt?: Date;
+    rejectionReason?: string;
+  };
+  nightlyRates?: Array<{
+    date: string;
+    price: number;
+    ruleType?: string;
+    ruleName?: string;
+    ruleId?: string;
+  }>;
+  statusHistory?: Array<{
+    status: string;
+    changedAt: Date;
+    changedBy?: string;
+    reason?: string;
+    notes?: string;
+  }>;
+  payments?: Array<{
+    paymentId: string;
+    razorpayPaymentId?: string;
+    orderId: string;
+    razorpayOrderId?: string;
+    amount: number;
+    currency: string;
+    status: string;
+    paymentOption: string;
+    createdAt: Date;
+  }>;
   source: BookingSource;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
@@ -97,6 +138,42 @@ const BookingSchema = new Schema<IBooking>(
       required: [true, "Total amount is required"],
       min: [0, "Total amount cannot be negative"],
     },
+    amountPaid: {
+      type: Number,
+      default: 0,
+      min: [0, "Amount paid cannot be negative"],
+    },
+    remainingAmount: {
+      type: Number,
+      default: 0,
+      min: [0, "Remaining amount cannot be negative"],
+    },
+    paymentOptionSelected: {
+      type: String,
+      enum: ["ADVANCE", "FULL", "BALANCE"],
+      required: false,
+    },
+    rejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    adminApproval: {
+      type: Schema.Types.Mixed,
+      required: false,
+    },
+    nightlyRates: {
+      type: [Schema.Types.Mixed],
+      default: [],
+    },
+    statusHistory: {
+      type: [Schema.Types.Mixed],
+      default: [],
+    },
+    payments: {
+      type: [Schema.Types.Mixed],
+      default: [],
+    },
     source: {
       type: String,
       enum: ["WEBSITE", "AIRBNB", "BOOKING_COM", "PHONE", "WHATSAPP", "ADMIN"],
@@ -104,14 +181,24 @@ const BookingSchema = new Schema<IBooking>(
     },
     status: {
       type: String,
-      enum: ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"],
-      default: "PENDING",
+      enum: [
+        "PENDING_APPROVAL",
+        "APPROVED",
+        "CONFIRMED",
+        "CANCELLED",
+        "REJECTED",
+        "EXPIRED",
+        "COMPLETED",
+        "PENDING",
+      ],
+      default: "PENDING_APPROVAL",
       index: true,
     },
     paymentStatus: {
       type: String,
-      enum: ["UNPAID", "PENDING", "PAID", "FAILED", "REFUNDED"],
+      enum: ["UNPAID", "PARTIALLY_PAID", "PENDING", "PAID", "FAILED", "REFUNDED"],
       default: "UNPAID",
+      index: true,
     },
     confirmationEmailStatus: {
       type: String,

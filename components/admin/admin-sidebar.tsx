@@ -51,30 +51,30 @@ export function AdminSidebar({
     {
       title: "OVERVIEW",
       items: [
-        { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-        { name: "Live Bookings", href: "/bookings", icon: BookOpenCheck },
+        { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        { name: "Live Bookings", href: "/admin/bookings", icon: BookOpenCheck },
       ],
     },
     {
       title: "PROPERTY MANAGEMENT",
       items: [
-        { name: "Villas & Suites", href: "/villas", icon: Home },
-        { name: "Hero Slideshow", href: "/hero-slides", icon: CalendarDays },
-        { name: "Availability", href: "/availability", icon: CalendarDays },
-        { name: "Dynamic Pricing", href: "/pricing", icon: Tag },
+        { name: "Villas & Suites", href: "/admin/villas", icon: Home },
+        { name: "Hero Slideshow", href: "/admin/hero-slides", icon: CalendarDays },
+        { name: "Availability", href: "/admin/availability", icon: CalendarDays },
+        { name: "Pricing", href: "/admin/pricing", icon: Tag },
       ],
     },
     {
       title: "RELATIONSHIPS & FINANCE",
       items: [
-        { name: "Guests & Accounts", href: "/customers", icon: Users },
-        { name: "Payments & Invoices", href: "/payments", icon: CreditCard },
+        { name: "Guests & Accounts", href: "/admin/customers", icon: Users },
+        { name: "Payments & Invoices", href: "/admin/payments", icon: CreditCard },
       ],
     },
     {
       title: "SYSTEM",
       items: [
-        { name: "Settings", href: "/settings", icon: Settings },
+        { name: "Settings", href: "/admin/settings", icon: Settings },
       ],
     },
   ];
@@ -83,7 +83,7 @@ export function AdminSidebar({
     <div className="flex flex-col h-full bg-[#202020] dark:bg-[#171717] border-r border-[#383633] text-[#FFFFFF] select-none transition-colors duration-200">
       {/* Brand Header */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-[#383633]">
-        <Link href="/dashboard" className="flex items-center gap-3 group">
+        <Link href="/admin/dashboard" className="flex items-center gap-3 group">
           <DarangaLogo variant="monogram" size="sm" />
           <div className="flex flex-col">
             <span className="font-serif text-sm sm:text-base font-normal tracking-[0.2em] text-[#FFFFFF] leading-tight">
@@ -117,10 +117,7 @@ export function AdminSidebar({
               {section.items.map((item) => {
                 const isActive =
                   pathname === item.href ||
-                  pathname === `/admin${item.href}` ||
-                  (item.href !== "/dashboard" &&
-                    item.href !== "/admin/dashboard" &&
-                    (pathname.startsWith(item.href) || pathname.startsWith(`/admin${item.href}`)));
+                  (item.href !== "/admin/dashboard" && pathname.startsWith(item.href));
                 const Icon = item.icon;
                 return (
                   <Link

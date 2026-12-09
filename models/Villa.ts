@@ -21,6 +21,9 @@ export interface IVilla extends Document {
   location?: IVillaLocation | string;
   zone?: string;
   googleMapsUrl?: string;
+  reviewsUrl?: string;
+  rating?: number;
+  reviewsCount?: number;
   latitude?: number;
   longitude?: number;
   placeId?: string;
@@ -28,6 +31,7 @@ export interface IVilla extends Document {
   mapY?: number;
   images: (IVillaImage | string)[];
   pricePerNight: number;
+  weekendPricePerNight?: number;
   maxGuests: number;
   bedrooms?: number;
   bathrooms?: number;
@@ -71,6 +75,22 @@ const VillaSchema = new Schema<IVilla>(
       default: "",
       trim: true,
     },
+    reviewsUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    rating: {
+      type: Number,
+      required: false,
+      min: [0, "Rating must be non-negative"],
+      max: [5, "Rating cannot exceed 5"],
+    },
+    reviewsCount: {
+      type: Number,
+      required: false,
+      min: [0, "Reviews count must be non-negative"],
+    },
     latitude: {
       type: Number,
       required: false,
@@ -100,6 +120,11 @@ const VillaSchema = new Schema<IVilla>(
       type: Number,
       required: [true, "Price per night is required"],
       min: [0, "Price must be a non-negative number"],
+    },
+    weekendPricePerNight: {
+      type: Number,
+      required: false,
+      min: [0, "Weekend price must be a non-negative number"],
     },
     maxGuests: {
       type: Number,
@@ -137,7 +162,22 @@ const VillaSchema = new Schema<IVilla>(
   }
 );
 
-// Prevent re-compilation of model during hot reload in development
+// Prevent re-compilation of model during hot reload in development,
+// but re-register if new schema paths were added to VillaSchema.
+if (
+  mongoose.models.Villa &&
+  (!mongoose.models.Villa.schema.path("reviewsUrl") ||
+    !mongoose.models.Villa.schema.path("rating") ||
+    !mongoose.models.Villa.schema.path("reviewsCount") ||
+    !mongoose.models.Villa.schema.path("weekendPricePerNight"))
+) {
+  try {
+    mongoose.deleteModel("Villa");
+  } catch {
+    delete mongoose.models.Villa;
+  }
+}
+
 const Villa: Model<IVilla> =
   mongoose.models.Villa || mongoose.model<IVilla>("Villa", VillaSchema);
 

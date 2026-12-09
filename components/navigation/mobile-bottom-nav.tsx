@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Home, Building2, CalendarDays, User } from "lucide-react";
 import { useCustomerAuth } from "@/components/providers/customer-auth-provider";
+
+const emptySubscribe = () => () => {};
 
 interface NavItem {
   id: string;
@@ -54,9 +56,34 @@ export function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const { firebaseUser, loading } = useCustomerAuth();
+  const isAdminHost = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.hostname.toLowerCase().startsWith("admin."),
+    () => false
+  );
 
   // Exclude admin pages and authentication screens
-  if (!pathname || pathname.startsWith("/admin") || pathname === "/login" || pathname === "/signup") {
+  const currentPath =
+    pathname ||
+    (typeof window !== "undefined" ? window.location.pathname : "") ||
+    "";
+
+  if (
+    isAdminHost ||
+    !currentPath ||
+    currentPath.toLowerCase().includes("admin") ||
+    currentPath.startsWith("/admin") ||
+    currentPath.startsWith("/dashboard") ||
+    currentPath.startsWith("/availability") ||
+    currentPath.startsWith("/pricing") ||
+    currentPath.startsWith("/hero-slides") ||
+    currentPath.startsWith("/customers") ||
+    currentPath.startsWith("/payments") ||
+    currentPath === "/bookings" ||
+    currentPath === "/settings" ||
+    currentPath === "/login" ||
+    currentPath === "/signup"
+  ) {
     return null;
   }
 

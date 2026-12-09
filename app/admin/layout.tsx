@@ -18,5 +18,21 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <AdminThemeEnforcer>{children}</AdminThemeEnforcer>;
+  return (
+    <AdminThemeEnforcer>
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+            nav[aria-label="Mobile Bottom Navigation"],
+            [aria-label="Mobile Bottom Navigation"],
+            aside[aria-label="WhatsApp Contact"],
+            [aria-label="WhatsApp Contact"] {
+              display: none !important;
+            }
+          `,
+        }}
+      />
+      {children}
+    </AdminThemeEnforcer>
+  );
 }

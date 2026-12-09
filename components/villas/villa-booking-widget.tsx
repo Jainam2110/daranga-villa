@@ -22,11 +22,21 @@ interface ConfirmedBookingDetails {
   checkOut: string;
   guests: number;
   totalAmount: number;
+  amountPaid?: number;
+  remainingAmount?: number;
+  paymentOptionSelected?: string;
+  rejectionReason?: string;
   status: string;
   paymentStatus: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   paymentHoldExpiresAt?: string;
+  nightlyRates?: Array<{
+    date: string;
+    price: number;
+    ruleType?: string;
+    ruleName?: string;
+  }>;
 }
 
 export interface RazorpayCallbackData {
@@ -109,6 +119,11 @@ interface VillaBookingContextType {
   isDateBlocked: (dateStr: string) => boolean;
   nights: number;
   totalPrice: number;
+  serverPricing: {
+    totalAmount: number;
+    pricePerNight: number;
+    nightlyRates: Array<{ date: string; price: number; ruleType?: string; ruleName?: string }>;
+  } | null;
   clearDates: () => void;
 }
 
@@ -191,6 +206,11 @@ export function VillaBookingProvider({
     "IDLE" | "LOADING" | "AVAILABLE" | "UNAVAILABLE" | "ERROR"
   >("IDLE");
   const [availabilityMessage, setAvailabilityMessage] = useState<string>("");
+  const [serverPricing, setServerPricing] = useState<{
+    totalAmount: number;
+    pricePerNight: number;
+    nightlyRates: Array<{ date: string; price: number; ruleType?: string; ruleName?: string }>;
+  } | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
@@ -222,7 +242,12 @@ export function VillaBookingProvider({
 
   const isDateBlocked = useCallback(
     (dateStr: string) => {
-      return blockedRanges.some((r) => dateStr >= r.startDate && dateStr < r.endDate);
+      return blockedRanges.some((r) => {
+        if (r.type === "BLOCKED") {
+          return dateStr >= r.startDate && dateStr <= r.endDate;
+        }
+        return dateStr >= r.startDate && dateStr < r.endDate;
+      });
     },
     [blockedRanges]
   );
@@ -250,16 +275,20 @@ export function VillaBookingProvider({
   };
 
   const nights = calculateNights(checkIn, checkOut);
-  const totalPrice = nights * villa.pricePerNight;
+  const totalPrice = serverPricing?.totalAmount ?? (nights * villa.pricePerNight);
 
   useEffect(() => {
     let isCancelled = false;
-    if (!checkIn || !checkOut) return;
+    if (!checkIn || !checkOut) {
+      setServerPricing(null);
+      return;
+    }
 
     async function runCheck() {
       if (checkOut <= checkIn) {
         setAvailabilityState("ERROR");
         setAvailabilityMessage("Check-out date must be after check-in date.");
+        setServerPricing(null);
         return;
       }
 
@@ -277,22 +306,32 @@ export function VillaBookingProvider({
         if (!res.ok) {
           setAvailabilityState("ERROR");
           setAvailabilityMessage(data.error || "Failed to check availability.");
+          setServerPricing(null);
           return;
         }
 
         if (data.available) {
           setAvailabilityState("AVAILABLE");
           setAvailabilityMessage("Available for your selected dates");
+          if (data.data?.totalAmount) {
+            setServerPricing({
+              totalAmount: data.data.totalAmount,
+              pricePerNight: data.data.pricePerNight,
+              nightlyRates: data.data.nightlyRates || [],
+            });
+          }
         } else {
           setAvailabilityState("UNAVAILABLE");
           setAvailabilityMessage(
             data.error || "Selected dates are unavailable for booking."
           );
+          setServerPricing(null);
         }
       } catch {
         if (!isCancelled) {
           setAvailabilityState("ERROR");
           setAvailabilityMessage("Network error checking availability.");
+          setServerPricing(null);
         }
       }
     }
@@ -354,6 +393,7 @@ export function VillaBookingProvider({
     setAvailabilityMessage("");
     setCurrentStep(1);
     setBookingError(null);
+    setServerPricing(null);
   };
 
   /**
@@ -547,7 +587,11 @@ export function VillaBookingProvider({
     setIsSubmitting(true);
 
     if (confirmedBooking && (confirmedBooking._id || confirmedBooking.id)) {
-      await handleInitiatePayment(confirmedBooking);
+      if (confirmedBooking.status === "APPROVED") {
+        await handleInitiatePayment(confirmedBooking);
+        return;
+      }
+      setIsSubmitting(false);
       return;
     }
 
@@ -576,7 +620,7 @@ export function VillaBookingProvider({
         setBookingError(data.error || "Failed to create booking.");
         if (res.status === 409) {
           setAvailabilityState("UNAVAILABLE");
-          setAvailabilityMessage("These dates were just booked by another guest.");
+          setAvailabilityMessage("These dates are no longer available.");
         }
         setIsSubmitting(false);
         return;
@@ -584,7 +628,7 @@ export function VillaBookingProvider({
 
       const createdBooking: ConfirmedBookingDetails = data.data || data.booking;
       setConfirmedBooking(createdBooking);
-      await handleInitiatePayment(createdBooking);
+      setIsSubmitting(false);
     } catch {
       setBookingError("A network error occurred while submitting your booking.");
       setIsSubmitting(false);
@@ -641,6 +685,7 @@ export function VillaBookingProvider({
         isDateBlocked,
         nights,
         totalPrice,
+        serverPricing,
         clearDates,
       }}
     >
@@ -1034,6 +1079,7 @@ export function VillaBookingCard() {
     formatDateDisplay,
     nights,
     totalPrice,
+    serverPricing,
   } = useVillaBooking();
 
   const { customer } = useCustomerAuth();
@@ -1050,6 +1096,8 @@ export function VillaBookingCard() {
 
   // CONFIRMATION VIEW
   if (confirmedBooking) {
+    const isPendingApproval = confirmedBooking.status === "PENDING_APPROVAL";
+    const isApproved = confirmedBooking.status === "APPROVED";
     const isPaidAndConfirmed =
       confirmedBooking.paymentStatus === "PAID" || confirmedBooking.status === "CONFIRMED";
 
@@ -1060,7 +1108,7 @@ export function VillaBookingCard() {
     const remainingMs = Math.max(0, holdExpiresMs - nowMs);
     const isHoldExpired = Boolean(
       !isPaidAndConfirmed &&
-        confirmedBooking.status === "PENDING" &&
+        (confirmedBooking.status === "APPROVED" || confirmedBooking.status === "PENDING") &&
         confirmedBooking.paymentHoldExpiresAt &&
         remainingMs <= 0
     );
@@ -1069,6 +1117,9 @@ export function VillaBookingCard() {
     const remainingMinutes = Math.floor(remainingSecondsTotal / 60);
     const remainingSeconds = remainingSecondsTotal % 60;
     const formattedTimer = `${String(remainingMinutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+
+    const advanceAmount = Math.round(confirmedBooking.totalAmount * 0.5);
+    const balanceAmount = confirmedBooking.totalAmount - advanceAmount;
 
     return (
       <div className="bg-white dark:bg-[#202020] p-6 sm:p-8 rounded-[12px] border border-[#E8E6E2] dark:border-[#383633] shadow-lg space-y-6 animate-in fade-in duration-300 text-[#202020] dark:text-[#FCFBF8]">
@@ -1079,6 +1130,10 @@ export function VillaBookingCard() {
                 ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
                 : isHoldExpired
                 ? "bg-[#C94A4A]/10 text-[#C94A4A] border-[#C94A4A]/30"
+                : isPendingApproval
+                ? "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
+                : isApproved
+                ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
                 : "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
             }`}
           >
@@ -1103,13 +1158,19 @@ export function VillaBookingCard() {
                 ? "text-[#3F7658]"
                 : isHoldExpired
                 ? "text-[#C94A4A]"
-                : "text-[#D9822B]"
+                : isPendingApproval
+                ? "text-[#D9822B]"
+                : "text-[#3F7658]"
             }`}
           >
             {isPaidAndConfirmed
               ? "BOOKING CONFIRMED"
               : isHoldExpired
               ? "HOLD EXPIRED"
+              : isPendingApproval
+              ? "REQUEST SUBMITTED • AWAITING CONCIERGE APPROVAL"
+              : isApproved
+              ? "APPROVED • PAYMENT PENDING"
               : "RESERVATION PENDING"}
           </span>
 
@@ -1118,18 +1179,26 @@ export function VillaBookingCard() {
               ? "Your Stay is Confirmed!"
               : isHoldExpired
               ? "Payment Window Expired"
+              : isPendingApproval
+              ? "Booking Request Received"
+              : isApproved
+              ? "Reservation Approved!"
               : "Booking Request Pending Payment"}
           </h3>
 
-          <p className="text-xs text-[#555555] dark:text-[#BDBDBD] font-normal leading-relaxed">
+          <p className="text-xs text-[#555555] dark:text-[#BDBDBD] font-normal leading-relaxed max-w-md mx-auto">
             {isPaidAndConfirmed
               ? `Your reservation at ${villa.name} has been verified and fully confirmed.`
               : isHoldExpired
-              ? "Your 15-minute temporary hold on these dates has expired. Please select your dates again."
+              ? "Your temporary hold on these dates has expired. Please select your dates again."
+              : isPendingApproval
+              ? `Thank you. Your request for ${villa.name} has been submitted for concierge approval. We will notify you by email as soon as it is approved, and you may then secure your stay with a 50% advance deposit or full payment.`
+              : isApproved
+              ? "Your reservation request has been approved. Please select your payment option to finalize your stay."
               : "Your booking request is created. Complete payment to finalize your sanctuary reservation."}
           </p>
 
-          {!isPaidAndConfirmed && !isHoldExpired && confirmedBooking.paymentHoldExpiresAt && (
+          {!isPaidAndConfirmed && !isHoldExpired && confirmedBooking.paymentHoldExpiresAt && isApproved && (
             <div className="pt-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9822B]/10 border border-[#D9822B]/30 rounded-full text-xs font-semibold text-[#D9822B]">
                 ⏳ Dates held for {formattedTimer}
@@ -1171,24 +1240,40 @@ export function VillaBookingCard() {
           </div>
 
           <div className="flex justify-between items-center pt-2 border-t border-[#E8E8E8] dark:border-[#383838]">
-            <span className="text-[#555555] dark:text-[#BDBDBD]">Total Amount</span>
+            <span className="text-[#555555] dark:text-[#BDBDBD]">Total Quoted Price</span>
             <span className="font-sans text-base font-bold text-[#202020] dark:text-[#FCFBF9]">
               ₹{confirmedBooking.totalAmount?.toLocaleString("en-IN")}
             </span>
           </div>
 
+          {/* 50% Advance Preview */}
+          <div className="flex justify-between items-center text-[11px] text-[#555555] dark:text-[#BDBDBD] pt-1">
+            <span>50% Advance Due Upon Approval</span>
+            <span className="font-sans font-semibold text-[#3F7658]">
+              ₹{advanceAmount.toLocaleString("en-IN")}
+            </span>
+          </div>
+          <div className="flex justify-between items-center text-[11px] text-[#555555] dark:text-[#BDBDBD]">
+            <span>Remaining Balance Due Later</span>
+            <span className="font-sans font-medium text-[#202020] dark:text-[#FCFBF9]">
+              ₹{balanceAmount.toLocaleString("en-IN")}
+            </span>
+          </div>
+
           <div className="flex justify-between items-center pt-2 border-t border-[#E8E8E8] dark:border-[#383838]">
-            <span className="text-[#555555] dark:text-[#BDBDBD] text-[10px]">Payment Status</span>
+            <span className="text-[#555555] dark:text-[#BDBDBD] text-[10px]">Booking Status</span>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                 isPaidAndConfirmed
                   ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
                   : isHoldExpired
                   ? "bg-[#C94A4A]/10 text-[#C94A4A] border-[#C94A4A]/30"
-                  : "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
+                  : isPendingApproval
+                  ? "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
+                  : "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
               }`}
             >
-              {isPaidAndConfirmed ? "PAID" : isHoldExpired ? "EXPIRED" : "UNPAID"}
+              {confirmedBooking.status}
             </span>
           </div>
         </div>
@@ -1217,6 +1302,29 @@ export function VillaBookingCard() {
               Make Another Reservation
             </button>
           </div>
+        ) : isPendingApproval ? (
+          <div className="space-y-3 pt-2">
+            <Link
+              href={`/account/bookings/${confirmedBooking._id || confirmedBooking.id}`}
+              className="w-full py-3.5 bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] dark:bg-[#FCFBF8] dark:hover:bg-[#E8E6E2] dark:text-[#202020] text-xs uppercase tracking-[0.2em] font-bold rounded-[6px] shadow-md transition-all flex items-center justify-center gap-2"
+            >
+              <span>VIEW IN MY BOOKINGS</span>
+              <span>&rarr;</span>
+            </Link>
+            <Link
+              href="/account/bookings"
+              className="w-full py-3 bg-white dark:bg-[#202020] text-[#202020] dark:text-[#FCFBF8] border border-[#DAD7D1] dark:border-[#383633] hover:bg-[#F7F6F3] dark:hover:bg-[#2A2825] text-[10px] uppercase tracking-[0.2em] font-semibold rounded-[6px] transition-all flex items-center justify-center"
+            >
+              View All My Reservations
+            </Link>
+            <button
+              type="button"
+              onClick={handleResetBooking}
+              className="w-full py-2.5 text-[#66635F] dark:text-[#BDB8B0] text-[10px] uppercase tracking-[0.18em] font-semibold hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-all cursor-pointer"
+            >
+              Make Another Reservation
+            </button>
+          </div>
         ) : isHoldExpired ? (
           <div className="space-y-3 pt-2">
             <button
@@ -1225,6 +1333,23 @@ export function VillaBookingCard() {
               className="w-full py-3.5 bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] dark:bg-[#FCFBF8] dark:hover:bg-[#E8E6E2] dark:text-[#202020] text-xs uppercase tracking-[0.2em] font-bold rounded-[6px] shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>SELECT DATES AGAIN</span>
+            </button>
+          </div>
+        ) : isApproved ? (
+          <div className="space-y-3 pt-2">
+            <Link
+              href={`/account/bookings/${confirmedBooking._id || confirmedBooking.id}`}
+              className="w-full py-4 bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] dark:bg-[#FCFBF8] dark:hover:bg-[#E8E6E2] dark:text-[#202020] text-xs uppercase tracking-[0.2em] font-bold rounded-[6px] shadow-lg transition-all flex items-center justify-center gap-2"
+            >
+              <span>PROCEED TO PAYMENT (50% ADVANCE OR FULL)</span>
+              <span>&rarr;</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleResetBooking}
+              className="w-full py-2.5 text-[#66635F] dark:text-[#BDB8B0] text-[10px] uppercase tracking-[0.18em] font-semibold hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-all cursor-pointer"
+            >
+              Make Another Reservation
             </button>
           </div>
         ) : (
@@ -1387,20 +1512,54 @@ export function VillaBookingCard() {
 
           {/* Price Summary Breakdown */}
           {checkIn && checkOut && nights > 0 && (
-            <div className="space-y-2 pt-1 text-xs border-t border-[#E8E6E2] dark:border-[#383633]">
+            <div className="space-y-2.5 pt-1 text-xs border-t border-[#E8E6E2] dark:border-[#383633]">
               <div className="flex justify-between text-[#66635F] dark:text-[#BDB8B0] font-light">
                 <span>
-                  ₹{villa.pricePerNight.toLocaleString("en-IN")} × {nights}{" "}
-                  {nights === 1 ? "night" : "nights"}
+                  {serverPricing?.pricePerNight
+                    ? `₹${Math.round(serverPricing.pricePerNight).toLocaleString("en-IN")} (avg) × ${nights} ${nights === 1 ? "night" : "nights"}`
+                    : `₹${villa.pricePerNight.toLocaleString("en-IN")} × ${nights} ${nights === 1 ? "night" : "nights"}`}
                 </span>
                 <span className="text-[#202020] dark:text-[#FCFBF8] font-medium">
                   ₹{totalPrice.toLocaleString("en-IN")}
                 </span>
               </div>
+
+              {serverPricing?.nightlyRates && serverPricing.nightlyRates.length > 0 && (
+                <div className="p-2.5 bg-[#F9F8F6] dark:bg-[#1C1C1C] rounded-[6px] border border-[#E8E6E2] dark:border-[#383633] space-y-1.5 text-[11px]">
+                  <span className="text-[9px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] block">
+                    Night-by-Night Rate Breakdown
+                  </span>
+                  <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                    {serverPricing.nightlyRates.map((nr) => (
+                      <div key={nr.date} className="flex justify-between items-center text-[#555555] dark:text-[#BDB8B0]">
+                        <span className="flex items-center gap-1.5">
+                          <span>{formatDateDisplay(nr.date)}</span>
+                          {nr.ruleType && (
+                            <span className="text-[8px] px-1.5 py-0.2 rounded bg-[#D9822B]/10 text-[#D9822B] font-semibold uppercase tracking-wider">
+                              {nr.ruleType.replace("_", " ")}
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono font-medium text-[#202020] dark:text-[#FCFBF8]">
+                          ₹{nr.price.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-between font-bold text-[#202020] dark:text-[#FCFBF8] pt-2 border-t border-[#E8E6E2] dark:border-[#383633] text-sm">
-                <span>Total Price</span>
+                <span>Total Quoted</span>
                 <span className="text-[#202020] dark:text-[#FCFBF8]">
                   ₹{totalPrice.toLocaleString("en-IN")}
+                </span>
+              </div>
+
+              <div className="p-2 bg-[#3F7658]/5 border border-[#3F7658]/20 rounded-[6px] flex items-center justify-between text-[11px]">
+                <span className="text-[#3F7658] font-medium">50% Advance Option Upon Approval</span>
+                <span className="font-bold text-[#3F7658]">
+                  ₹{Math.round(totalPrice * 0.5).toLocaleString("en-IN")}
                 </span>
               </div>
             </div>
@@ -1428,7 +1587,7 @@ export function VillaBookingCard() {
                 : "flex items-center justify-center bg-[#F7F6F3] dark:bg-[#171717] text-[#66635F] dark:text-[#BDB8B0] border border-[#DAD7D1] dark:border-[#383633] opacity-80"
             }`}
           >
-            {isBookingReady ? "BOOK NOW" : "SELECT DATES & RESERVE"}
+            {isBookingReady ? "REQUEST TO BOOK" : "SELECT DATES & RESERVE"}
           </button>
         </div>
       )}
@@ -1565,25 +1724,66 @@ export function VillaBookingCard() {
           </div>
 
           {/* PRICE SUMMARY Box */}
-          <div className="p-4 bg-[#FCFBF9] dark:bg-[#171717] rounded-xl border border-[#E8E8E8] dark:border-[#383838] space-y-2 text-xs">
+          <div className="p-4 bg-[#FCFBF9] dark:bg-[#171717] rounded-xl border border-[#E8E8E8] dark:border-[#383838] space-y-2.5 text-xs">
             <span className="text-[10px] font-bold uppercase tracking-widest text-[#202020] dark:text-[#FCFBF9] block border-b border-[#E8E8E8] dark:border-[#383838] pb-2">
-              PRICE SUMMARY
+              PRICE BREAKDOWN &amp; TERMS
             </span>
 
             <div className="flex justify-between text-[#66635F] dark:text-[#BDB8B0] font-light pt-1">
               <span>
-                ₹{villa.pricePerNight.toLocaleString("en-IN")} × {nights}{" "}
-                {nights === 1 ? "night" : "nights"}
+                {serverPricing?.pricePerNight
+                  ? `₹${Math.round(serverPricing.pricePerNight).toLocaleString("en-IN")} (avg) × ${nights} ${nights === 1 ? "night" : "nights"}`
+                  : `₹${villa.pricePerNight.toLocaleString("en-IN")} × ${nights} ${nights === 1 ? "night" : "nights"}`}
               </span>
               <span className="text-[#202020] dark:text-[#FCFBF8] font-medium">
                 ₹{totalPrice.toLocaleString("en-IN")}
               </span>
             </div>
 
+            {serverPricing?.nightlyRates && serverPricing.nightlyRates.length > 0 && (
+              <div className="p-2.5 bg-[#F9F8F6] dark:bg-[#1C1C1C] rounded-[6px] border border-[#E8E6E2] dark:border-[#383633] space-y-1.5 text-[11px]">
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] block">
+                  Nightly Rate Schedule
+                </span>
+                <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                  {serverPricing.nightlyRates.map((nr) => (
+                    <div key={nr.date} className="flex justify-between items-center text-[#555555] dark:text-[#BDB8B0]">
+                      <span className="flex items-center gap-1.5">
+                        <span>{formatDateDisplay(nr.date)}</span>
+                        {nr.ruleType && (
+                          <span className="text-[8px] px-1.5 py-0.2 rounded bg-[#D9822B]/10 text-[#D9822B] font-semibold uppercase tracking-wider">
+                            {nr.ruleType.replace("_", " ")}
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono font-medium text-[#202020] dark:text-[#FCFBF8]">
+                        ₹{nr.price.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-between font-bold text-[#202020] dark:text-[#FCFBF8] pt-2 border-t border-[#E8E6E2] dark:border-[#383633] text-sm">
-              <span>Total Price</span>
+              <span>Total Quoted Amount</span>
               <span className="text-[#202020] dark:text-[#FCFBF8]">₹{totalPrice.toLocaleString("en-IN")}</span>
             </div>
+
+            <div className="space-y-1 pt-1 border-t border-[#E8E8E8] dark:border-[#383838] text-[11px]">
+              <div className="flex justify-between text-[#3F7658] font-medium">
+                <span>50% Advance Option Upon Approval</span>
+                <span className="font-bold">₹{Math.round(totalPrice * 0.5).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex justify-between text-[#66635F] dark:text-[#BDB8B0]">
+                <span>Remaining Balance Option</span>
+                <span>₹{(totalPrice - Math.round(totalPrice * 0.5)).toLocaleString("en-IN")}</span>
+              </div>
+            </div>
+
+            <p className="text-[10px] text-[#888888] dark:text-[#AAAAAA] leading-relaxed pt-1 italic">
+              ✦ No payment is charged right now. Your request will be reviewed by our concierge. Once approved, you can lock in your stay with a 50% advance or pay in full.
+            </p>
           </div>
 
           {/* Inline Error Display */}
@@ -1606,10 +1806,10 @@ export function VillaBookingCard() {
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                 </svg>
-                <span>CREATING PAYMENT...</span>
+                <span>SUBMITTING REQUEST...</span>
               </>
             ) : (
-              "CONTINUE TO PAYMENT"
+              "SUBMIT BOOKING REQUEST"
             )}
           </button>
         </form>
@@ -1756,8 +1956,8 @@ export function MobileStickyBookingBar() {
         >
           {isBookingReady
             ? currentStep === 2
-              ? "CONTINUE TO PAYMENT"
-              : "BOOK NOW"
+              ? "SUBMIT REQUEST"
+              : "REQUEST TO BOOK"
             : isValidDates && availabilityState === "LOADING"
             ? "CHECKING..."
             : isValidDates && (availabilityState === "UNAVAILABLE" || availabilityState === "ERROR")

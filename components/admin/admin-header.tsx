@@ -49,7 +49,7 @@ export function AdminHeader({
   };
 
   return (
-    <header className="sticky top-0 z-20 h-16 bg-white/90 dark:bg-[#202020]/90 backdrop-blur-md border-b border-[#E8E6E2] dark:border-[#383633] px-4 sm:px-6 flex items-center justify-between transition-colors duration-200">
+    <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/90 dark:bg-[#202020]/90 backdrop-blur-md border-b border-[#E8E6E2] dark:border-[#383633] px-3.5 sm:px-6 flex items-center justify-between transition-colors duration-200">
       {/* Left: Mobile hamburger + Page Breadcrumb */}
       <div className="flex items-center gap-3">
         <button

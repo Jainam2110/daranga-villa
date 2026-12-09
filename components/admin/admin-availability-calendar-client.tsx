@@ -119,6 +119,12 @@ export function AdminAvailabilityCalendarClient({
     setBlockError("");
     setSubmittingBlock(true);
 
+    if (blockEndDate && blockStartDate && blockEndDate < blockStartDate) {
+      setBlockError("End date must be on or after start date.");
+      setSubmittingBlock(false);
+      return;
+    }
+
     const finalReason =
       blockReason === "Other" && customReason.trim()
         ? customReason.trim()
@@ -186,6 +192,13 @@ export function AdminAvailabilityCalendarClient({
     const s = new Date(startStr).getTime();
     const e = new Date(endStr).getTime();
     return target >= s && target < e;
+  };
+
+  const isDateInBlockRange = (day: number, startStr: string, endStr: string) => {
+    const target = new Date(Date.UTC(year, month, day)).getTime();
+    const s = new Date(startStr).getTime();
+    const e = new Date(endStr).getTime();
+    return target >= s && target <= e;
   };
 
   return (
@@ -320,7 +333,7 @@ export function AdminAvailabilityCalendarClient({
             const isPendingHold = activeBooking?.status === "PENDING";
 
             const activeBlock = blockedDates.find((blk) =>
-              isDateInRange(dayNum, blk.startDate, blk.endDate)
+              isDateInBlockRange(dayNum, blk.startDate, blk.endDate)
             );
 
             return (
@@ -453,7 +466,7 @@ export function AdminAvailabilityCalendarClient({
             <form onSubmit={handleAddBlockSubmit} className="space-y-4">
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] mb-1">
-                  Start Date (Check-in) *
+                  Start Date *
                 </label>
                 <input
                   type="date"
@@ -466,7 +479,7 @@ export function AdminAvailabilityCalendarClient({
 
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] mb-1">
-                  End Date (Check-out) *
+                  End Date (Inclusive) *
                 </label>
                 <input
                   type="date"

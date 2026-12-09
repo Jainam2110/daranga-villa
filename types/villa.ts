@@ -53,6 +53,7 @@ export interface Villa {
   location?: string | VillaLocation;
   zone?: string;
   googleMapsUrl?: string;
+  reviewsUrl?: string;
   latitude?: number;
   longitude?: number;
   placeId?: string;

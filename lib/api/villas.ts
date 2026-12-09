@@ -58,6 +58,7 @@ export function serializeVilla(doc: IVilla): Villa {
       : addressText,
     zone: doc.zone || addressText || "",
     googleMapsUrl,
+    reviewsUrl: doc.reviewsUrl ? doc.reviewsUrl.trim() : "",
     latitude: lat,
     longitude: lng,
     placeId: structuredLoc.placeId || doc.placeId || "",
@@ -72,8 +73,9 @@ export function serializeVilla(doc: IVilla): Villa {
     houseRules: doc.houseRules || [],
     cancellationPolicy: doc.cancellationPolicy || "Flexible cancellation up to 7 days prior to check-in.",
     status: doc.status,
-    rating: 4.95,
-    reviewsCount: 18,
+    rating: typeof doc.rating === "number" && !isNaN(doc.rating) ? doc.rating : 4.95,
+    reviewsCount:
+      typeof doc.reviewsCount === "number" && !isNaN(doc.reviewsCount) ? doc.reviewsCount : 18,
     createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : undefined,
     updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : undefined,
   };

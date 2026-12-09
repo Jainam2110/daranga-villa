@@ -26,18 +26,19 @@ export default async function AdminPricingPage() {
     slug: v.slug,
     location: getVillaAddress(v.location, "Udaipur, Rajasthan"),
     pricePerNight: v.pricePerNight,
+    weekendPricePerNight: v.weekendPricePerNight,
     maxGuests: v.maxGuests,
     status: v.status,
   }));
 
   return (
     <AdminLayoutShell adminName={admin.name} adminEmail={admin.email} pageTitle="Pricing">
-      <div className="border-b border-[#E8E6E2] dark:border-[#383633] pb-5">
+      <div className="hidden sm:block border-b border-[#E8E6E2] dark:border-[#383633] pb-5">
         <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#202020] dark:text-[#FCFBF8]">
-          Pricing &amp; Rate Management
+          Pricing
         </h1>
         <p className="text-xs sm:text-sm text-[#66635F] dark:text-[#BDB8B0] mt-0.5">
-          Configure nightly base rates, seasonal pricing rules, and property valuation settings.
+          Configure daily calendar rates, date-specific overrides, bulk pricing, seasonal periods, and weekend rates.
         </p>
       </div>
 

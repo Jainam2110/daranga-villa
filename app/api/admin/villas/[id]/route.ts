@@ -33,6 +33,9 @@ export async function PUT(
       location,
       zone,
       googleMapsUrl,
+      reviewsUrl,
+      rating,
+      reviewsCount,
       latitude,
       longitude,
       mapX,
@@ -156,6 +159,35 @@ export async function PUT(
 
     if (description !== undefined) villa.description = description;
     if (zone !== undefined) villa.zone = zone;
+    if (reviewsUrl !== undefined) {
+      let cleanedReviewsUrl = String(reviewsUrl || "").trim();
+      if (cleanedReviewsUrl) {
+        if (!/^https?:\/\//i.test(cleanedReviewsUrl)) {
+          cleanedReviewsUrl = `https://${cleanedReviewsUrl}`;
+        }
+        try {
+          const parsed = new URL(cleanedReviewsUrl);
+          if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+            return NextResponse.json(
+              { success: false, error: "Reviews URL must start with http:// or https://." },
+              { status: 400 }
+            );
+          }
+        } catch {
+          return NextResponse.json(
+            { success: false, error: "Reviews URL must be a valid URL." },
+            { status: 400 }
+          );
+        }
+      }
+      villa.set("reviewsUrl", cleanedReviewsUrl);
+    }
+    if (rating !== undefined && rating !== "" && !isNaN(Number(rating))) {
+      villa.rating = Math.min(5, Math.max(0, Number(rating)));
+    }
+    if (reviewsCount !== undefined && reviewsCount !== "" && !isNaN(Number(reviewsCount))) {
+      villa.reviewsCount = Math.max(0, Math.floor(Number(reviewsCount)));
+    }
     if (mapX !== undefined) villa.mapX = Number(mapX);
     if (mapY !== undefined) villa.mapY = Number(mapY);
     if (Array.isArray(images)) villa.images = images;

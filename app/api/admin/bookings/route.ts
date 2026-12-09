@@ -7,7 +7,6 @@ import Villa from "@/models/Villa";
 import {
   checkVillaAvailability,
   normalizeDateToUTCMidnight,
-  calculatePaymentHoldExpiry,
 } from "@/lib/booking/availability";
 import { getVillaAddress } from "@/lib/utils/villa-location";
 
@@ -35,11 +34,29 @@ export async function GET(request: Request) {
       query.villaId = new mongoose.Types.ObjectId(villaId);
     }
 
-    if (status && ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"].includes(status)) {
+    const validStatuses = [
+      "PENDING_APPROVAL",
+      "APPROVED",
+      "CONFIRMED",
+      "CANCELLED",
+      "REJECTED",
+      "EXPIRED",
+      "PENDING",
+      "COMPLETED",
+    ];
+    if (status && validStatuses.includes(status)) {
       query.status = status;
     }
 
-    if (paymentStatus && ["UNPAID", "PENDING", "PAID", "FAILED", "REFUNDED"].includes(paymentStatus)) {
+    const validPaymentStatuses = [
+      "UNPAID",
+      "PARTIALLY_PAID",
+      "PAID",
+      "PENDING",
+      "FAILED",
+      "REFUNDED",
+    ];
+    if (paymentStatus && validPaymentStatuses.includes(paymentStatus)) {
       query.paymentStatus = paymentStatus;
     }
 
@@ -88,7 +105,10 @@ export async function GET(request: Request) {
         villaId: villaIdString,
         villaName: String(villaObj.title || villaObj.name || "Unknown Villa"),
         villaSlug: String(villaObj.slug || ""),
-        villaLocation: getVillaAddress(villaObj.location, typeof villaObj.city === "string" ? villaObj.city : "Udaipur, Rajasthan"),
+        villaLocation: getVillaAddress(
+          villaObj.location,
+          typeof villaObj.city === "string" ? villaObj.city : "Udaipur, Rajasthan"
+        ),
         villaImage,
         pricePerNight: typeof villaObj.pricePerNight === "number" ? villaObj.pricePerNight : 0,
         guestName: b.guestName,
@@ -98,12 +118,27 @@ export async function GET(request: Request) {
         checkOut: b.checkOut ? new Date(b.checkOut).toISOString() : "",
         guests: b.guests,
         totalAmount: b.totalAmount,
+        amountPaid: b.amountPaid ?? (b.paymentStatus === "PAID" ? b.totalAmount : 0),
+        remainingAmount:
+          b.remainingAmount !== undefined
+            ? b.remainingAmount
+            : b.paymentStatus === "PAID"
+            ? 0
+            : b.totalAmount,
+        paymentOptionSelected: b.paymentOptionSelected || "FULL",
+        nightlyRates: b.nightlyRates || [],
+        rejectionReason: b.rejectionReason || "",
+        adminApproval: b.adminApproval,
+        statusHistory: b.statusHistory || [],
+        payments: b.payments || [],
         source: b.source,
         status: b.status,
         paymentStatus: b.paymentStatus,
         razorpayOrderId: b.razorpayOrderId || "",
         razorpayPaymentId: b.razorpayPaymentId || "",
-        paymentHoldExpiresAt: b.paymentHoldExpiresAt ? new Date(b.paymentHoldExpiresAt).toISOString() : "",
+        paymentHoldExpiresAt: b.paymentHoldExpiresAt
+          ? new Date(b.paymentHoldExpiresAt).toISOString()
+          : "",
         externalBookingId: b.externalBookingId || "",
         notes: b.notes || "",
         createdAt: b.createdAt ? new Date(b.createdAt).toISOString() : new Date().toISOString(),
@@ -148,11 +183,20 @@ export async function POST(request: Request) {
     } = body;
 
     // 1. Basic Server-side Input Validation
-    if (!villaId || !guestName || !guestEmail || !guestPhone || !checkIn || !checkOut || guests === undefined) {
+    if (
+      !villaId ||
+      !guestName ||
+      !guestEmail ||
+      !guestPhone ||
+      !checkIn ||
+      !checkOut ||
+      guests === undefined
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Required fields missing: villaId, guestName, guestEmail, guestPhone, checkIn, checkOut, and guests are required.",
+          error:
+            "Required fields missing: villaId, guestName, guestEmail, guestPhone, checkIn, checkOut, and guests are required.",
         },
         { status: 400 }
       );
@@ -190,7 +234,6 @@ export async function POST(request: Request) {
 
     await connectToDatabase();
 
-    // 2. Validate Villa Existence & Status
     const targetVilla = await Villa.findById(villaId);
     if (!targetVilla) {
       return NextResponse.json(
@@ -216,12 +259,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Server-side Pre-Insert Availability Validation
     const availability = await checkVillaAvailability({
       villaId,
       checkIn,
       checkOut,
       guests: parsedGuests,
+      allowPastDatesForAdmin: true,
     });
 
     if (!availability.available) {
@@ -235,22 +278,18 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Server-Calculated Price Authority
     const serverTotalAmount = availability.totalAmount;
     const checkInDate = normalizeDateToUTCMidnight(checkIn);
     const checkOutDate = normalizeDateToUTCMidnight(checkOut);
 
     const isPaid = paymentStatus === "PAID";
-    const finalBookingStatus = isPaid ? "CONFIRMED" : "PENDING";
+    const finalBookingStatus = isPaid ? "CONFIRMED" : "APPROVED";
     const finalPaymentStatus = isPaid ? "PAID" : "UNPAID";
 
-    // Valid booking sources
     const allowedSources = ["WEBSITE", "AIRBNB", "BOOKING_COM", "PHONE", "WHATSAPP", "ADMIN"];
     const finalSource = source && allowedSources.includes(source) ? source : "ADMIN";
 
-    const paymentHoldExpiresAt = !isPaid ? calculatePaymentHoldExpiry() : undefined;
-
-    // 5. Create Manual Booking Document
+    const now = new Date();
     const newBooking = await Booking.create({
       villaId: new mongoose.Types.ObjectId(villaId),
       guestName: guestName.trim(),
@@ -260,10 +299,24 @@ export async function POST(request: Request) {
       checkOut: checkOutDate,
       guests: parsedGuests,
       totalAmount: serverTotalAmount,
+      amountPaid: isPaid ? serverTotalAmount : 0,
+      remainingAmount: isPaid ? 0 : serverTotalAmount,
+      nightlyRates: availability.nightlyRates || [],
       source: finalSource,
       status: finalBookingStatus,
       paymentStatus: finalPaymentStatus,
-      paymentHoldExpiresAt,
+      adminApproval: {
+        approvedAt: now,
+        approvedBy: admin.email,
+      },
+      statusHistory: [
+        {
+          status: finalBookingStatus,
+          changedAt: now,
+          changedBy: admin.email,
+          reason: `Manual entry by admin (${admin.email})`,
+        },
+      ],
       notes: notes ? String(notes).trim() : `Manual booking created by admin (${admin.email})`,
     });
 

@@ -56,7 +56,6 @@ export async function sendEmail(
   }
 
   try {
-    // Resend HTTP API endpoint
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -103,6 +102,9 @@ export interface BookingEmailData {
   checkOut: Date | string;
   guests: number;
   totalAmount: number;
+  amountPaid?: number;
+  remainingAmount?: number;
+  paymentOptionSelected?: string;
   status: string;
   paymentStatus: string;
   razorpayOrderId?: string;
@@ -138,7 +140,7 @@ export function generateCustomerConfirmationEmailHtml(
   const villaName =
     villaObj?.title || villaObj?.name || "Daranga Villa Sanctuary";
   const villaLocation =
-    villaObj?.location || villaObj?.city || "Kutch, Gujarat";
+    villaObj?.location || villaObj?.city || "Udaipur, Rajasthan";
 
   const checkInStr = new Date(booking.checkIn).toLocaleDateString("en-GB", {
     weekday: "short",
@@ -156,9 +158,12 @@ export function generateCustomerConfirmationEmailHtml(
 
   const diffTime = Math.max(0, new Date(booking.checkOut).getTime() - new Date(booking.checkIn).getTime());
   const nights = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)));
-  const pricePerNight = villaObj?.pricePerNight || Math.round(booking.totalAmount / nights);
 
   const customerBookingUrl = `${baseUrl}/account/bookings/${booking._id || booking.id}`;
+
+  const isPartial = booking.paymentStatus === "PARTIALLY_PAID";
+  const amountPaid = typeof booking.amountPaid === "number" ? booking.amountPaid : (isPartial ? Math.round(booking.totalAmount * 0.5) : booking.totalAmount);
+  const remainingAmount = typeof booking.remainingAmount === "number" ? booking.remainingAmount : (isPartial ? booking.totalAmount - amountPaid : 0);
 
   return `
 <!DOCTYPE html>
@@ -189,7 +194,7 @@ export function generateCustomerConfirmationEmailHtml(
           <tr>
             <td style="padding: 30px 40px 10px 40px; text-align:center;">
               <span style="display:inline-block; padding: 6px 16px; background-color: rgba(63,118,88,0.1); border:1px solid rgba(63,118,88,0.3); border-radius:20px; font-size:11px; font-weight:700; letter-spacing:0.2em; color:#3F7658; text-transform:uppercase;">
-                ✓ BOOKING CONFIRMED &amp; PAID
+                ✓ ${isPartial ? "50% ADVANCE PAID • RESERVATION CONFIRMED" : "FULL PAYMENT VERIFIED • RESERVATION CONFIRMED"}
               </span>
               <p style="font-size:13px; color:#555555; margin-top:16px; margin-bottom:0; font-weight:300;">
                 Booking Reference: <strong style="font-family:monospace; color:#202020; font-size:15px;">${bookingRef}</strong>
@@ -243,24 +248,42 @@ export function generateCustomerConfirmationEmailHtml(
                   </td>
                 </tr>
 
-                <!-- Guest Info -->
+                <!-- Payment Breakdown -->
                 <tr>
                   <td colspan="2" style="padding: 16px 0; border-bottom:1px solid #E8E6E2;">
-                    <span style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.18em; color:#66635F; display:block; margin-bottom:6px;">Primary Guest Credentials</span>
-                    <span style="font-size:13px; color:#202020; display:block; font-weight:500;">${booking.guestName}</span>
-                    <span style="font-size:12px; color:#66635F; display:block; margin-top:2px;">${booking.guestEmail} • ${booking.guestPhone}</span>
+                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td style="padding: 4px 0; font-size:12px; color:#66635F;">Total Booking Amount:</td>
+                        <td align="right" style="padding: 4px 0; font-size:13px; font-weight:600; color:#202020;">
+                          ₹${booking.totalAmount?.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 4px 0; font-size:12px; color:#3F7658; font-weight:600;">Amount Paid Now:</td>
+                        <td align="right" style="padding: 4px 0; font-size:13px; font-weight:700; color:#3F7658;">
+                          ₹${amountPaid?.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      ${
+                        remainingAmount > 0
+                          ? `<tr>
+                              <td style="padding: 4px 0; font-size:12px; color:#D9822B; font-weight:600;">Remaining Balance Due:</td>
+                              <td align="right" style="padding: 4px 0; font-size:13px; font-weight:700; color:#D9822B;">
+                                ₹${remainingAmount?.toLocaleString("en-IN")}
+                              </td>
+                            </tr>`
+                          : ""
+                      }
+                    </table>
                   </td>
                 </tr>
 
-                <!-- Price Authority -->
+                <!-- Guest Info -->
                 <tr>
-                  <td style="padding-top: 16px;">
-                    <span style="font-size:11px; color:#66635F;">Rate (₹${pricePerNight.toLocaleString("en-IN")} × ${nights} nights)</span>
-                  </td>
-                  <td align="right" style="padding-top: 16px;">
-                    <span style="font-family:Georgia, serif; font-size:20px; font-weight:700; color:#202020;">
-                      ₹${booking.totalAmount?.toLocaleString("en-IN")}
-                    </span>
+                  <td colspan="2" style="padding: 16px 0;">
+                    <span style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.18em; color:#66635F; display:block; margin-bottom:6px;">Primary Guest Credentials</span>
+                    <span style="font-size:13px; color:#202020; display:block; font-weight:500;">${booking.guestName}</span>
+                    <span style="font-size:12px; color:#66635F; display:block; margin-top:2px;">${booking.guestEmail} • ${booking.guestPhone}</span>
                   </td>
                 </tr>
 
@@ -272,7 +295,7 @@ export function generateCustomerConfirmationEmailHtml(
           <tr>
             <td style="padding: 0 40px 30px 40px; text-align:center;">
               <a href="${customerBookingUrl}" target="_blank" style="display:inline-block; padding: 14px 32px; background-color:#202020; color:#FFFFFF; text-decoration:none; font-size:12px; font-weight:700; letter-spacing:0.2em; text-transform:uppercase; border-radius:8px;">
-                VIEW MY BOOKING &rarr;
+                VIEW RESERVATION DETAILS &rarr;
               </a>
             </td>
           </tr>
@@ -323,14 +346,17 @@ export function generateAdminNotificationEmailHtml(
     year: "numeric",
   });
 
+  const amountPaid = booking.amountPaid || booking.totalAmount;
+  const remaining = booking.remainingAmount || 0;
+
   return `
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family:sans-serif; background:#F7F6F3; color:#202020; padding:20px;">
   <div style="max-width:550px; margin:0 auto; background:#FFFFFF; border:1px solid #E8E6E2; padding:24px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.04);">
-    <h2 style="color:#202020; margin-top:0; font-family:Georgia, serif;">[Admin Alert] New Confirmed Booking Received</h2>
-    <p style="font-size:13px; color:#66635F;">A new verified stay payment has been processed for <strong>${villaName}</strong>.</p>
+    <h2 style="color:#202020; margin-top:0; font-family:Georgia, serif;">[Admin Alert] Verified Booking Payment Received</h2>
+    <p style="font-size:13px; color:#66635F;">A verified payment has been recorded for <strong>${villaName}</strong>.</p>
     
     <table width="100%" style="font-size:12px; border-collapse:collapse; margin-top:16px;">
       <tr><td style="padding:6px 0; color:#66635F;">Booking Ref:</td><td style="font-weight:bold; color:#202020;">${bookingRef}</td></tr>
@@ -339,10 +365,10 @@ export function generateAdminNotificationEmailHtml(
       <tr><td style="padding:6px 0; color:#66635F;">Guests:</td><td style="color:#202020;">${booking.guests} Guests</td></tr>
       <tr><td style="padding:6px 0; color:#66635F;">Guest Name:</td><td style="color:#202020;">${booking.guestName}</td></tr>
       <tr><td style="padding:6px 0; color:#66635F;">Guest Email:</td><td style="color:#202020;">${booking.guestEmail}</td></tr>
-      <tr><td style="padding:6px 0; color:#66635F;">Guest Phone:</td><td style="color:#202020;">${booking.guestPhone}</td></tr>
-      <tr><td style="padding:6px 0; color:#66635F;">Total Amount:</td><td style="font-size:15px; font-weight:bold; color:#3F6B52;">₹${booking.totalAmount?.toLocaleString("en-IN")}</td></tr>
-      <tr><td style="padding:6px 0; color:#66635F;">Razorpay Payment ID:</td><td style="font-family:monospace; color:#202020;">${booking.razorpayPaymentId || "Verified"}</td></tr>
-      <tr><td style="padding:6px 0; color:#66635F;">Status:</td><td style="font-weight:bold; color:#3F6B52;">CONFIRMED (PAID)</td></tr>
+      <tr><td style="padding:6px 0; color:#66635F;">Total Booking:</td><td style="font-size:14px; font-weight:bold; color:#202020;">₹${booking.totalAmount?.toLocaleString("en-IN")}</td></tr>
+      <tr><td style="padding:6px 0; color:#3F6B52;">Amount Paid:</td><td style="font-size:14px; font-weight:bold; color:#3F6B52;">₹${amountPaid?.toLocaleString("en-IN")}</td></tr>
+      ${remaining > 0 ? `<tr><td style="padding:6px 0; color:#D9822B;">Balance Outstanding:</td><td style="font-size:14px; font-weight:bold; color:#D9822B;">₹${remaining?.toLocaleString("en-IN")}</td></tr>` : ""}
+      <tr><td style="padding:6px 0; color:#66635F;">Status:</td><td style="font-weight:bold; color:#3F6B52;">CONFIRMED (${booking.paymentStatus})</td></tr>
     </table>
 
     <div style="margin-top:20px; text-align:center;">
@@ -355,9 +381,140 @@ export function generateAdminNotificationEmailHtml(
 }
 
 /**
- * Idempotent Email Trigger Function.
- * Safely claims confirmation email dispatch for a confirmed, paid booking.
- * Guarantees that retried webhooks or repeated calls will NOT send duplicate emails.
+ * Trigger Customer Approval Notification Email.
+ */
+export async function triggerBookingApprovalEmail(bookingId: string): Promise<SendEmailResult> {
+  try {
+    await connectToDatabase();
+    const booking = await Booking.findById(bookingId).populate("villaId");
+    if (!booking) {
+      return { success: false, error: "Booking not found" };
+    }
+
+    const baseUrl = getSiteBaseUrl();
+    const bookingRef = `#${booking._id.toString().slice(-8).toUpperCase()}`;
+    const checkoutUrl = `${baseUrl}/account/bookings/${booking._id}`;
+
+    const advanceAmount = Math.round(booking.totalAmount * 0.5);
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<body style="font-family:'Helvetica Neue', Helvetica, Arial, sans-serif; background-color:#FCFBF9; color:#202020; margin:0; padding:30px 10px;">
+  <div style="max-width:560px; margin:0 auto; background:#FFFFFF; border:1px solid #E8E8E8; border-radius:16px; padding:32px; box-shadow:0 8px 24px rgba(0,0,0,0.05);">
+    <div style="text-align:center; padding-bottom:20px; border-bottom:1px solid #E8E8E8;">
+      <span style="font-size:10px; font-weight:bold; letter-spacing:0.2em; color:#EFA1AA; text-transform:uppercase;">Daranga Villa Sanctuary</span>
+      <h1 style="font-family:Georgia, serif; font-size:24px; font-weight:normal; margin:8px 0 0 0;">Booking Request Approved!</h1>
+    </div>
+
+    <p style="font-size:14px; line-height:1.6; margin-top:20px;">Dear ${booking.guestName},</p>
+    <p style="font-size:13px; line-height:1.6; color:#555555;">
+      Great news! Your booking request (Ref: <strong>${bookingRef}</strong>) has been approved by our concierge team.
+      Your dates are temporarily held for you for <strong>24 hours</strong>.
+    </p>
+
+    <div style="background:#F7F7F6; border:1px solid #E8E8E8; border-radius:12px; padding:16px 20px; margin:20px 0;">
+      <table width="100%" style="font-size:13px;">
+        <tr><td style="color:#666; padding:4px 0;">Total Booking Amount:</td><td align="right" style="font-weight:bold;">₹${booking.totalAmount.toLocaleString("en-IN")}</td></tr>
+        <tr><td style="color:#3F7658; padding:4px 0;">Option A: 50% Advance:</td><td align="right" style="font-weight:bold; color:#3F7658;">₹${advanceAmount.toLocaleString("en-IN")}</td></tr>
+        <tr><td style="color:#202020; padding:4px 0;">Option B: 100% Full Payment:</td><td align="right" style="font-weight:bold;">₹${booking.totalAmount.toLocaleString("en-IN")}</td></tr>
+      </table>
+    </div>
+
+    <div style="text-align:center; margin:28px 0;">
+      <a href="${checkoutUrl}" style="display:inline-block; padding:14px 28px; background:#202020; color:#FFFFFF; text-decoration:none; font-size:11px; font-weight:bold; letter-spacing:0.18em; text-transform:uppercase; border-radius:8px;">
+        COMPLETE PAYMENT &rarr;
+      </a>
+    </div>
+
+    <p style="font-size:11px; color:#888; text-align:center; margin-top:24px; line-height:1.5;">
+      Please complete your payment before the hold window expires to secure your dates.<br>
+      © Daranga Villa Sanctuary.
+    </p>
+  </div>
+</body>
+</html>
+    `;
+
+    return await sendEmail({
+      to: booking.guestEmail,
+      subject: `Booking Request Approved — Complete Payment | Ref ${bookingRef}`,
+      html,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Error sending approval email";
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Trigger Customer Rejection Notification Email.
+ */
+export async function triggerBookingRejectionEmail(
+  bookingId: string,
+  rejectionReason: string
+): Promise<SendEmailResult> {
+  try {
+    await connectToDatabase();
+    const booking = await Booking.findById(bookingId).populate("villaId");
+    if (!booking) {
+      return { success: false, error: "Booking not found" };
+    }
+
+    const bookingRef = `#${booking._id.toString().slice(-8).toUpperCase()}`;
+    const baseUrl = getSiteBaseUrl();
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<body style="font-family:'Helvetica Neue', Helvetica, Arial, sans-serif; background-color:#FCFBF9; color:#202020; margin:0; padding:30px 10px;">
+  <div style="max-width:560px; margin:0 auto; background:#FFFFFF; border:1px solid #E8E8E8; border-radius:16px; padding:32px; box-shadow:0 8px 24px rgba(0,0,0,0.05);">
+    <div style="text-align:center; padding-bottom:20px; border-bottom:1px solid #E8E8E8;">
+      <span style="font-size:10px; font-weight:bold; letter-spacing:0.2em; color:#C94A4A; text-transform:uppercase;">Daranga Villa Sanctuary</span>
+      <h1 style="font-family:Georgia, serif; font-size:24px; font-weight:normal; margin:8px 0 0 0;">Booking Request Update</h1>
+    </div>
+
+    <p style="font-size:14px; line-height:1.6; margin-top:20px;">Dear ${booking.guestName},</p>
+    <p style="font-size:13px; line-height:1.6; color:#555555;">
+      Thank you for your interest in Daranga Villa. Unfortunately, we are unable to accept your booking request for reference <strong>${bookingRef}</strong>.
+    </p>
+
+    <div style="background:#FFF5F5; border:1px solid #FAD2D2; border-radius:12px; padding:16px 20px; margin:20px 0;">
+      <span style="font-size:11px; font-weight:bold; text-transform:uppercase; color:#C94A4A; display:block; margin-bottom:4px;">Reason:</span>
+      <p style="font-size:13px; color:#202020; margin:0;">${rejectionReason}</p>
+    </div>
+
+    <p style="font-size:13px; line-height:1.6; color:#555555;">
+      You are welcome to browse our calendar for alternative dates or reach out directly to our concierge desk.
+    </p>
+
+    <div style="text-align:center; margin:28px 0;">
+      <a href="${baseUrl}/villas" style="display:inline-block; padding:12px 24px; background:#202020; color:#FFFFFF; text-decoration:none; font-size:11px; font-weight:bold; letter-spacing:0.18em; text-transform:uppercase; border-radius:8px;">
+        EXPLORE OTHER DATES &rarr;
+      </a>
+    </div>
+
+    <p style="font-size:11px; color:#888; text-align:center; margin-top:24px;">
+      © Daranga Villa Sanctuary. All rights reserved.
+    </p>
+  </div>
+</body>
+</html>
+    `;
+
+    return await sendEmail({
+      to: booking.guestEmail,
+      subject: `Update on Your Booking Request — Daranga Villa | Ref ${bookingRef}`,
+      html,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Error sending rejection email";
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Idempotent Email Trigger Function for Confirmed Bookings.
  */
 export async function triggerBookingConfirmationEmails(bookingId: string): Promise<{
   sent: boolean;
@@ -367,7 +524,6 @@ export async function triggerBookingConfirmationEmails(bookingId: string): Promi
   try {
     await connectToDatabase();
 
-    // 1. Fetch booking document
     const booking = await Booking.findById(bookingId).populate("villaId");
 
     if (!booking) {
@@ -377,7 +533,10 @@ export async function triggerBookingConfirmationEmails(bookingId: string): Promi
       };
     }
 
-    if (booking.status !== "CONFIRMED" || booking.paymentStatus !== "PAID") {
+    if (
+      booking.status !== "CONFIRMED" ||
+      (booking.paymentStatus !== "PAID" && booking.paymentStatus !== "PARTIALLY_PAID")
+    ) {
       return {
         sent: false,
         reason: "BOOKING_NOT_CONFIRMED_OR_PAID",
@@ -395,15 +554,12 @@ export async function triggerBookingConfirmationEmails(bookingId: string): Promi
     const customerSubject = `Booking Confirmed — Daranga Villa | #${(booking._id || booking.id || "").toString().slice(-8).toUpperCase()}`;
     const customerHtml = generateCustomerConfirmationEmailHtml(booking, baseUrl);
 
-    // 2. Dispatch Customer Confirmation Email
     const customerResult = await sendEmail({
       to: booking.guestEmail,
       subject: customerSubject,
       html: customerHtml,
     });
 
-    // 3. Dispatch Admin / Team Booking Notification Email
-    // Uses BOOKING_NOTIFICATION_EMAIL (defaults to Darangavillas@gmail.com)
     const bookingNotificationEmail =
       process.env.BOOKING_NOTIFICATION_EMAIL?.trim() || "Darangavillas@gmail.com";
     
@@ -424,7 +580,6 @@ export async function triggerBookingConfirmationEmails(bookingId: string): Promi
       });
     }
 
-    // 4. Record Final State in MongoDB
     if (customerResult.success && adminResult.success) {
       await Booking.updateOne(
         { _id: bookingId },
@@ -479,10 +634,9 @@ export async function triggerBookingConfirmationEmails(bookingId: string): Promi
         }
       );
     } catch {
-      // Ignore DB update error during emergency catch
+      // Ignore
     }
 
-    // Return sent: false, but preserve confirmed payment status in DB!
     return { sent: false, error: errorMsg };
   }
 }

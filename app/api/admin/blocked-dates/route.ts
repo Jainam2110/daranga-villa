@@ -82,9 +82,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (start.getTime() >= end.getTime()) {
+    if (start.getTime() > end.getTime()) {
       return NextResponse.json(
-        { success: false, error: "startDate must be strictly before endDate." },
+        { success: false, error: "startDate must be before or equal to endDate." },
         { status: 400 }
       );
     }
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     const conflictingBookingsCount = await Booking.countDocuments({
       villaId: new mongoose.Types.ObjectId(villaId),
       status: { $in: ["PENDING", "CONFIRMED", "COMPLETED"] },
-      checkIn: { $lt: end },
+      checkIn: { $lte: end },
       checkOut: { $gt: start },
     });
 
@@ -119,11 +119,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check overlap with existing blocked dates
+    // Check overlap with existing blocked dates (both ranges inclusive)
     const conflictingBlocksCount = await BlockedDate.countDocuments({
       villaId: new mongoose.Types.ObjectId(villaId),
-      startDate: { $lt: end },
-      endDate: { $gt: start },
+      startDate: { $lte: end },
+      endDate: { $gte: start },
     });
 
     if (conflictingBlocksCount > 0) {

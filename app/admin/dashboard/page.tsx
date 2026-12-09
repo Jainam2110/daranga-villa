@@ -91,7 +91,7 @@ export default async function AdminDashboardPage() {
   return (
     <AdminLayoutShell adminName={admin.name} adminEmail={admin.email} pageTitle="Dashboard">
       {/* Welcome Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E6E2] dark:border-[#383633] pb-5">
+      <div className="hidden sm:flex sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E6E2] dark:border-[#383633] pb-5">
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#202020] dark:text-[#FCFBF8]">
             Good day, {admin.name}

@@ -3,32 +3,10 @@ import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import Booking from "@/models/Booking";
 import User from "@/models/User";
-import { checkVillaAvailability, normalizeDateToUTCMidnight, calculatePaymentHoldExpiry } from "@/lib/booking/availability";
-
-/**
- * DOUBLE-BOOKING SAFETY & CONCURRENCY ARCHITECTURE NOTES:
- * 
- * 1. Immediate Pre-Insert Check:
- *    The server performs a fresh availability validation (`checkVillaAvailability`)
- *    immediately prior to creating the booking document. This prevents double-booking
- *    at the application layer for all standard web traffic.
- * 
- * 2. Race Condition Window (MongoDB Concurrency Limit):
- *    In high-concurrency environments with simultaneous requests arriving at the exact
- *    same millisecond, a race condition can theoretically occur between the availability
- *    query and the `Booking.create()` insert.
- * 
- * 3. Future Payment / Razorpay Integration Hold Strategy:
- *    When Razorpay payment integration is introduced in the next phase, the flow will
- *    create a 10-minute temporary hold (Booking with status: "PENDING", paymentStatus: "PENDING").
- *    Because `checkVillaAvailability` already treats "PENDING" bookings as active inventory holds,
- *    unpaid temporary holds will naturally block double-bookings during checkout without requiring
- *    any modifications to the underlying availability engine or Booking model schema.
- * 
- * 4. Production Hardening:
- *    For absolute zero-race-condition guarantees in production, a Mongoose transaction session
- *    (`startSession()`) or a unique compound index holding date slots can be applied.
- */
+import {
+  checkVillaAvailability,
+  normalizeDateToUTCMidnight,
+} from "@/lib/booking/availability";
 
 export async function POST(request: Request) {
   try {
@@ -46,11 +24,20 @@ export async function POST(request: Request) {
     } = body;
 
     // 1. Basic Server-side Input Validation
-    if (!villaId || !guestName || !guestEmail || !guestPhone || !checkIn || !checkOut || guests === undefined) {
+    if (
+      !villaId ||
+      !guestName ||
+      !guestEmail ||
+      !guestPhone ||
+      !checkIn ||
+      !checkOut ||
+      guests === undefined
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Required fields missing: villaId, guestName, guestEmail, guestPhone, checkIn, checkOut, and guests are required.",
+          error:
+            "Required fields missing: villaId, guestName, guestEmail, guestPhone, checkIn, checkOut, and guests are required.",
         },
         { status: 400 }
       );
@@ -79,7 +66,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Server-side Pre-Insert Availability Validation
+    // 2. Server-side Pre-Insert Availability & Dynamic Pricing Calculation
     const availability = await checkVillaAvailability({
       villaId,
       checkIn,
@@ -110,7 +97,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Price Authority: Total amount is calculated on server from Villa DB price
+    // 3. Price Authority: Total amount and nightly rates calculated on server
     // We NEVER trust frontend-supplied prices.
     const serverTotalAmount = availability.totalAmount;
     const checkInDate = normalizeDateToUTCMidnight(checkIn);
@@ -118,20 +105,23 @@ export async function POST(request: Request) {
 
     await connectToDatabase();
 
-    // 4. Create Booking Document in MongoDB with Temporary Payment Hold Expiry
-    const paymentHoldExpiresAt = calculatePaymentHoldExpiry();
-
-    let resolvedCustomerId = customerId && mongoose.Types.ObjectId.isValid(customerId)
-      ? new mongoose.Types.ObjectId(customerId)
-      : undefined;
+    let resolvedCustomerId =
+      customerId && mongoose.Types.ObjectId.isValid(customerId)
+        ? new mongoose.Types.ObjectId(customerId)
+        : undefined;
 
     if (!resolvedCustomerId && guestEmail) {
-      const existingUser = await User.findOne({ email: guestEmail.trim().toLowerCase() }).lean();
+      const existingUser = await User.findOne({
+        email: guestEmail.trim().toLowerCase(),
+      }).lean();
       if (existingUser && existingUser._id) {
         resolvedCustomerId = existingUser._id as mongoose.Types.ObjectId;
       }
     }
 
+    const now = new Date();
+
+    // 4. Create Booking Document in PENDING_APPROVAL status
     const newBooking = await Booking.create({
       villaId: new mongoose.Types.ObjectId(villaId),
       customerId: resolvedCustomerId,
@@ -142,17 +132,27 @@ export async function POST(request: Request) {
       checkOut: checkOutDate,
       guests: parsedGuests,
       totalAmount: serverTotalAmount,
+      amountPaid: 0,
+      remainingAmount: serverTotalAmount,
+      nightlyRates: availability.nightlyRates || [],
       source: "WEBSITE",
-      status: "PENDING",
+      status: "PENDING_APPROVAL",
       paymentStatus: "UNPAID",
-      paymentHoldExpiresAt,
+      statusHistory: [
+        {
+          status: "PENDING_APPROVAL",
+          changedAt: now,
+          changedBy: "Guest",
+          reason: "Booking request submitted awaiting admin approval",
+        },
+      ],
       notes: notes ? String(notes).trim() : "",
     });
 
     return NextResponse.json(
       {
         success: true,
-        message: "Booking request created successfully.",
+        message: "Booking request submitted successfully. Awaiting admin approval.",
         data: newBooking,
       },
       { status: 201 }

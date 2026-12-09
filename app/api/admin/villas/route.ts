@@ -49,6 +49,9 @@ export async function POST(request: Request) {
       location,
       zone,
       googleMapsUrl,
+      reviewsUrl,
+      rating,
+      reviewsCount,
       latitude,
       longitude,
       mapX,
@@ -174,6 +177,29 @@ export async function POST(request: Request) {
         ? String(googleMapsUrl).trim()
         : `https://www.google.com/maps/search/?api=1&query=${parsedLat},${parsedLng}`;
 
+    let canonicalReviewsUrl =
+      reviewsUrl && String(reviewsUrl).trim() ? String(reviewsUrl).trim() : "";
+
+    if (canonicalReviewsUrl) {
+      if (!/^https?:\/\//i.test(canonicalReviewsUrl)) {
+        canonicalReviewsUrl = `https://${canonicalReviewsUrl}`;
+      }
+      try {
+        const parsed = new URL(canonicalReviewsUrl);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          return NextResponse.json(
+            { success: false, error: "Reviews URL must start with http:// or https://." },
+            { status: 400 }
+          );
+        }
+      } catch {
+        return NextResponse.json(
+          { success: false, error: "Reviews URL must be a valid URL." },
+          { status: 400 }
+        );
+      }
+    }
+
     const newVilla = await Villa.create({
       name: name.trim(),
       slug: generatedSlug,
@@ -181,6 +207,9 @@ export async function POST(request: Request) {
       location: canonicalLocationObj,
       zone: zone || placeAddress,
       googleMapsUrl: canonicalGoogleMapsUrl,
+      reviewsUrl: canonicalReviewsUrl,
+      rating: rating !== undefined && rating !== "" && !isNaN(Number(rating)) ? Math.min(5, Math.max(0, Number(rating))) : 4.95,
+      reviewsCount: reviewsCount !== undefined && reviewsCount !== "" && !isNaN(Number(reviewsCount)) ? Math.max(0, Math.floor(Number(reviewsCount))) : 18,
       latitude: parsedLat,
       longitude: parsedLng,
       placeId: extractedPlaceId,

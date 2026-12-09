@@ -1,19 +1,35 @@
 "use client";
 
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 
 interface WhatsAppButtonProps {
   villaName?: string;
 }
 
+const emptySubscribe = () => () => {};
+
 export function WhatsAppButton({ villaName }: WhatsAppButtonProps) {
   const pathname = usePathname();
+  const isAdminHost = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.hostname.toLowerCase().startsWith("admin."),
+    () => false
+  );
 
-  // Strict check: Never render on Admin or Auth pages
+  // Strict check: Never render on Admin subdomain, Admin routes, or Auth pages
   if (
+    isAdminHost ||
     !pathname ||
     pathname.startsWith("/admin") ||
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/availability") ||
+    pathname.startsWith("/pricing") ||
+    pathname.startsWith("/hero-slides") ||
+    pathname.startsWith("/customers") ||
+    pathname.startsWith("/payments") ||
+    pathname === "/bookings" ||
+    pathname === "/settings" ||
     pathname === "/login" ||
     pathname === "/signup"
   ) {

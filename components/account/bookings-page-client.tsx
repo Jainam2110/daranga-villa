@@ -35,6 +35,10 @@ interface BookingItem {
   checkOut: string;
   guests: number;
   totalAmount: number;
+  amountPaid?: number;
+  remainingAmount?: number;
+  paymentOptionSelected?: string;
+  rejectionReason?: string;
   status: string;
   paymentStatus: string;
   paymentHoldExpiresAt?: string;
@@ -100,14 +104,26 @@ export function BookingsPageClient() {
   const todayStr = new Date().toISOString().split("T")[0];
 
   const upcomingBookings = bookings.filter(
-    (b) => b.status !== "CANCELLED" && b.checkOut.split("T")[0] >= todayStr
+    (b) =>
+      b.status !== "CANCELLED" &&
+      b.status !== "REJECTED" &&
+      b.status !== "EXPIRED" &&
+      b.checkOut.split("T")[0] >= todayStr
   );
   const pastBookings = bookings.filter(
-    (b) => b.status !== "CANCELLED" && b.checkOut.split("T")[0] < todayStr
+    (b) =>
+      b.status !== "CANCELLED" &&
+      b.status !== "REJECTED" &&
+      b.checkOut.split("T")[0] < todayStr
   );
 
   const totalNightsHosted = bookings
-    .filter((b) => b.status === "CONFIRMED" || b.paymentStatus === "PAID")
+    .filter(
+      (b) =>
+        b.status === "CONFIRMED" ||
+        b.paymentStatus === "PAID" ||
+        b.paymentStatus === "PARTIALLY_PAID"
+    )
     .reduce((acc, b) => {
       const d1 = new Date(b.checkIn).getTime();
       const d2 = new Date(b.checkOut).getTime();
@@ -117,12 +133,20 @@ export function BookingsPageClient() {
 
   const filteredBookings = bookings.filter((b) => {
     if (stayFilter === "ALL") return true;
-    if (stayFilter === "CANCELLED") return b.status === "CANCELLED";
+    if (stayFilter === "CANCELLED") return b.status === "CANCELLED" || b.status === "REJECTED";
     if (stayFilter === "UPCOMING") {
-      return b.status !== "CANCELLED" && b.checkOut.split("T")[0] >= todayStr;
+      return (
+        b.status !== "CANCELLED" &&
+        b.status !== "REJECTED" &&
+        b.checkOut.split("T")[0] >= todayStr
+      );
     }
     if (stayFilter === "PAST") {
-      return b.status !== "CANCELLED" && b.checkOut.split("T")[0] < todayStr;
+      return (
+        b.status !== "CANCELLED" &&
+        b.status !== "REJECTED" &&
+        b.checkOut.split("T")[0] < todayStr
+      );
     }
     return true;
   });
@@ -303,19 +327,22 @@ export function BookingsPageClient() {
                 const nights = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)));
 
                 const isPaidAndConfirmed =
-                  booking.paymentStatus === "PAID" || booking.status === "CONFIRMED";
+                  booking.paymentStatus === "PAID" && booking.status === "CONFIRMED";
+                const isPartiallyPaid =
+                  booking.paymentStatus === "PARTIALLY_PAID" && booking.status === "CONFIRMED";
+                const isPendingApproval = booking.status === "PENDING_APPROVAL";
+                const isApproved = booking.status === "APPROVED";
+                const isRejected = booking.status === "REJECTED";
                 const isCancelled = booking.status === "CANCELLED";
 
                 const holdExpiresMs = booking.paymentHoldExpiresAt
                   ? new Date(booking.paymentHoldExpiresAt).getTime()
                   : 0;
                 const isHoldExpired = Boolean(
-                  !isPaidAndConfirmed &&
-                    !isCancelled &&
-                    booking.status === "PENDING" &&
+                  (booking.status === "APPROVED" || booking.status === "PENDING") &&
                     booking.paymentHoldExpiresAt &&
                     holdExpiresMs <= nowMs
-                );
+                ) || booking.status === "EXPIRED";
 
                 const villaName = booking.villa?.title || booking.villa?.name || "Luxury Villa Residence";
                 const bookingRef = `#${booking.id.slice(-8).toUpperCase()}`;
@@ -358,7 +385,13 @@ export function BookingsPageClient() {
                             className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold tracking-wider uppercase border ${
                               isPaidAndConfirmed
                                 ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
-                                : isCancelled
+                                : isPartiallyPaid
+                                ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
+                                : isApproved
+                                ? "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30 animate-pulse"
+                                : isPendingApproval
+                                ? "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
+                                : isRejected || isCancelled
                                 ? "bg-[#C94A4A]/10 text-[#C94A4A] border-[#C94A4A]/30"
                                 : isHoldExpired
                                 ? "bg-[#999999]/10 text-[#777777] border-[#DCDCDC]"
@@ -366,12 +399,20 @@ export function BookingsPageClient() {
                             }`}
                           >
                             {isPaidAndConfirmed
-                              ? "CONFIRMED"
+                              ? "CONFIRMED • PAID"
+                              : isPartiallyPaid
+                              ? "CONFIRMED • 50% ADVANCE"
+                              : isApproved
+                              ? "APPROVED • PAY NOW"
+                              : isPendingApproval
+                              ? "AWAITING APPROVAL"
+                              : isRejected
+                              ? "DECLINED"
                               : isCancelled
                               ? "CANCELLED"
                               : isHoldExpired
                               ? "EXPIRED"
-                              : "PENDING"}
+                              : booking.status}
                           </span>
                         </div>
 
@@ -395,11 +436,25 @@ export function BookingsPageClient() {
                     <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 border-[#E8E8E8] dark:border-[#383838]">
                       <div className="text-left md:text-right">
                         <span className="block text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999]">
-                          Total Price
+                          {isPartiallyPaid ? "Paid / Remaining" : "Total Price"}
                         </span>
-                        <span className="font-serif text-lg sm:text-xl font-bold text-[#202020] dark:text-[#FCFBF8]">
-                          ₹{booking.totalAmount?.toLocaleString("en-IN")}
-                        </span>
+                        <div className="font-serif text-lg sm:text-xl font-bold text-[#202020] dark:text-[#FCFBF8]">
+                          {isPartiallyPaid ? (
+                            <span>
+                              ₹{booking.amountPaid?.toLocaleString("en-IN")}{" "}
+                              <span className="text-xs text-[#D9822B] font-sans font-normal">
+                                (Due: ₹{booking.remainingAmount?.toLocaleString("en-IN")})
+                              </span>
+                            </span>
+                          ) : (
+                            `₹${booking.totalAmount?.toLocaleString("en-IN")}`
+                          )}
+                        </div>
+                        {isApproved && (
+                          <span className="text-[10px] text-[#D9822B] font-semibold uppercase tracking-wider block">
+                            Pay Advance or Full &rarr;
+                          </span>
+                        )}
                       </div>
 
                       <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] group-hover:border-[#202020] dark:group-hover:border-[#E8E8E8] flex items-center justify-center text-[#555555] dark:text-[#BDBDBD] group-hover:text-[#202020] dark:group-hover:text-[#FCFBF8] transition-colors flex-shrink-0">

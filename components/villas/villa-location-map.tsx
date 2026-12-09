@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { MapPin, Loader2, AlertTriangle } from "lucide-react";
-import { loadGoogleMapsLibraries } from "@/lib/google-maps";
+import React, { useState } from "react";
+import { MapPin, Map as MapIcon, Satellite } from "lucide-react";
 
 export interface VillaLocationMapProps {
   latitude: number;
@@ -11,12 +10,7 @@ export interface VillaLocationMapProps {
   villaName: string;
 }
 
-type MapMarkerInstance = {
-  setMap?: (map: google.maps.Map | null) => void;
-  setPosition?: (position: google.maps.LatLng | google.maps.LatLngLiteral) => void;
-  map?: google.maps.Map | null;
-  position?: google.maps.LatLng | google.maps.LatLngLiteral | null;
-} | null;
+type MapMode = "street" | "satellite";
 
 export function VillaLocationMap({
   latitude,
@@ -24,12 +18,7 @@ export function VillaLocationMap({
   address,
   villaName,
 }: VillaLocationMapProps) {
-  const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<google.maps.Map | null>(null);
-  const markerInstanceRef = useRef<MapMarkerInstance>(null);
-
-  const [isMapLoaded, setIsMapLoaded] = useState(false);
-  const [mapError, setMapError] = useState<string | null>(null);
+  const [mapMode, setMapMode] = useState<MapMode>("street");
 
   const safeLat = Number(latitude);
   const safeLng = Number(longitude);
@@ -41,82 +30,6 @@ export function VillaLocationMap({
     safeLng >= -180 &&
     safeLng <= 180 &&
     !(safeLat === 0 && safeLng === 0);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function initCustomerMap() {
-      if (!mapContainerRef.current || !isValidCoords) return;
-
-      const libs = await loadGoogleMapsLibraries();
-      if (!libs || !isMounted || !mapContainerRef.current) {
-        if (isMounted) {
-          setMapError("Google Map could not be loaded.");
-        }
-        return;
-      }
-
-      setIsMapLoaded(true);
-      setMapError(null);
-
-      const center = { lat: safeLat, lng: safeLng };
-
-      const map = new libs.Map(mapContainerRef.current, {
-        center,
-        zoom: 15,
-        mapId: "DEMO_MAP_ID",
-        mapTypeControl: false,
-        streetViewControl: false,
-        fullscreenControl: true,
-        zoomControl: true,
-        gestureHandling: "cooperative", // Allows smooth mobile page scrolling
-      });
-
-      mapInstanceRef.current = map;
-
-      // Add read-only marker at exact coordinates
-      let marker: MapMarkerInstance = null;
-
-      if (libs.AdvancedMarkerElement) {
-        try {
-          marker = new libs.AdvancedMarkerElement({
-            map,
-            position: center,
-            gmpDraggable: false, // Read-only: customer cannot move marker
-            title: villaName || "Villa Location",
-          });
-        } catch (e) {
-          console.warn("AdvancedMarkerElement init failed on customer map, falling back:", e);
-        }
-      }
-
-      if (!marker && libs.Marker) {
-        marker = new libs.Marker({
-          position: center,
-          map,
-          draggable: false, // Read-only
-          title: villaName || "Villa Location",
-          animation: libs.Animation?.DROP,
-        });
-      }
-
-      markerInstanceRef.current = marker;
-    }
-
-    initCustomerMap();
-
-    return () => {
-      isMounted = false;
-      if (markerInstanceRef.current) {
-        if ("setMap" in markerInstanceRef.current && typeof markerInstanceRef.current.setMap === "function") {
-          markerInstanceRef.current.setMap(null);
-        } else {
-          markerInstanceRef.current.map = null;
-        }
-        markerInstanceRef.current = null;
-      }
-    };
-  }, [isValidCoords, safeLat, safeLng, villaName]);
 
   if (!isValidCoords) {
     return (
@@ -132,26 +45,51 @@ export function VillaLocationMap({
     );
   }
 
+  const tCode = mapMode === "satellite" ? "k" : "m";
+  const embedSrc = `https://maps.google.com/maps?q=${safeLat},${safeLng}&hl=en&z=16&t=${tCode}&output=embed`;
+
   return (
-    <div className="relative w-full h-[320px] sm:h-[380px] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E8E8E8] dark:border-[#383633] bg-[#171717] shadow-xs">
-      <div ref={mapContainerRef} className="w-full h-full absolute inset-0 z-10" />
+    <div className="relative w-full h-[320px] sm:h-[380px] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E8E8E8] dark:border-[#383633] bg-[#F7F6F3] dark:bg-[#171717] shadow-xs">
+      <iframe
+        key={`${safeLat}-${safeLng}-${mapMode}`}
+        title={`${villaName || "Villa"} - Google Maps Location`}
+        src={embedSrc}
+        width="100%"
+        height="100%"
+        style={{ border: 0 }}
+        allowFullScreen
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+        className="w-full h-full absolute inset-0"
+      />
 
-      {/* Loading state */}
-      {!isMapLoaded && !mapError && (
-        <div className="absolute inset-0 z-20 bg-[#171717]/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white text-xs">
-          <Loader2 className="w-6 h-6 animate-spin text-[#EFA1AA]" />
-          <span>Loading Map Location...</span>
-        </div>
-      )}
-
-      {/* Fallback error overlay */}
-      {mapError && (
-        <div className="absolute inset-0 z-20 bg-stone-900/90 p-6 flex flex-col items-center justify-center text-center gap-2 text-white">
-          <AlertTriangle className="w-7 h-7 text-amber-400" />
-          <p className="text-xs text-stone-300 font-medium">{mapError}</p>
-          <p className="text-[11px] text-stone-400 max-w-sm">{address}</p>
-        </div>
-      )}
+      {/* Map / Satellite Mode Toggle */}
+      <div className="absolute top-3 right-3 z-10 flex items-center gap-1 p-1 bg-[#202020]/90 backdrop-blur-md rounded-full border border-white/20 shadow-lg">
+        <button
+          type="button"
+          onClick={() => setMapMode("street")}
+          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer ${
+            mapMode === "street"
+              ? "bg-white text-[#202020] shadow-xs"
+              : "text-stone-300 hover:text-white"
+          }`}
+        >
+          <MapIcon className="w-3 h-3" />
+          <span>Map</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapMode("satellite")}
+          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider transition-all flex items-center gap-1 cursor-pointer ${
+            mapMode === "satellite"
+              ? "bg-white text-[#202020] shadow-xs"
+              : "text-stone-300 hover:text-white"
+          }`}
+        >
+          <Satellite className="w-3 h-3" />
+          <span>Satellite</span>
+        </button>
+      </div>
     </div>
   );
 }

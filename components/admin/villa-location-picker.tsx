@@ -14,6 +14,8 @@ import {
 import {
   loadGoogleMapsLibraries,
   reverseGeocodeCoordinates,
+  onGoogleMapsAuthFailure,
+  hasGoogleMapsAuthFailure,
 } from "@/lib/google-maps";
 
 export interface LocationValue {
@@ -252,14 +254,32 @@ export function VillaLocationPicker({
   useEffect(() => {
     let isMounted = true;
 
+    const unsubscribeAuth = onGoogleMapsAuthFailure(() => {
+      if (isMounted) {
+        setIsMapLoaded(false);
+        setMapLoadError(
+          "Google Maps JavaScript API billing is not enabled on your Google Cloud project. Showing live embed preview instead — you can enter coordinates and address manually below."
+        );
+      }
+    });
+
     async function initMap() {
       if (!mapContainerRef.current) return;
+
+      if (hasGoogleMapsAuthFailure()) {
+        if (isMounted) {
+          setMapLoadError(
+            "Google Maps JavaScript API billing is not enabled on your Google Cloud project. Showing live embed preview instead — you can enter coordinates and address manually below."
+          );
+        }
+        return;
+      }
 
       const libs = await loadGoogleMapsLibraries();
       if (!libs || !isMounted || !mapContainerRef.current) {
         if (isMounted) {
           setMapLoadError(
-            "Map could not be loaded. Please check the Google Maps API configuration."
+            "Interactive picker unavailable (check Google Maps API key / billing). You can enter coordinates and address manually below."
           );
         }
         return;
@@ -353,6 +373,7 @@ export function VillaLocationPicker({
 
     return () => {
       isMounted = false;
+      unsubscribeAuth();
       if (markerInstanceRef.current) {
         if ("setMap" in markerInstanceRef.current && typeof markerInstanceRef.current.setMap === "function") {
           markerInstanceRef.current.setMap(null);
@@ -409,18 +430,31 @@ export function VillaLocationPicker({
         )}
       </div>
 
-      {/* 1. Search Bar */}
+      {/* 1. Search Bar / Address Input */}
       <div className="space-y-1 relative">
         <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0]">
-          Search Location / Address
+          {mapLoadError ? "Property Address *" : "Search Location / Address"}
         </label>
         <div className="relative">
           <input
             ref={searchInputRef}
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search address, landmark, or area (e.g. Udaipur, Rajasthan)..."
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearchQuery(val);
+              if (mapLoadError && selectedLocation) {
+                updateLocationState({
+                  ...selectedLocation,
+                  address: val,
+                });
+              }
+            }}
+            placeholder={
+              mapLoadError
+                ? "Enter full property address (e.g. Fateh Sagar Lake, Udaipur, Rajasthan)..."
+                : "Search address, landmark, or area (e.g. Udaipur, Rajasthan)..."
+            }
             className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#F7F6F3] dark:bg-[#171717] border border-[#DAD7D1] dark:border-[#383633] text-xs text-[#202020] dark:text-[#FCFBF8] focus:outline-none focus:border-[#202020] dark:focus:border-[#EFA1AA] transition-colors"
           />
           <Search className="w-4 h-4 text-[#66635F] dark:text-[#BDB8B0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -440,7 +474,9 @@ export function VillaLocationPicker({
       <div className="space-y-2">
         <div className="relative w-full h-[350px] sm:h-[450px] rounded-xl overflow-hidden border border-[#E8E8E8] dark:border-[#383633] bg-[#171717] shadow-inner">
           {/* Map canvas container */}
-          <div ref={mapContainerRef} className="w-full h-full absolute inset-0 z-10" />
+          {!mapLoadError && (
+            <div ref={mapContainerRef} className="w-full h-full absolute inset-0 z-10" />
+          )}
 
           {/* Map loading spinner */}
           {!isMapLoaded && !mapLoadError && (
@@ -450,15 +486,27 @@ export function VillaLocationPicker({
             </div>
           )}
 
-          {/* Error Banner if Google Maps fails to load */}
+          {/* Fallback Live Google Maps Embed Preview if JS API billing/auth fails */}
           {mapLoadError && (
-            <div className="absolute inset-0 z-20 bg-stone-900/90 p-6 flex flex-col items-center justify-center text-center gap-3 text-white">
-              <AlertTriangle className="w-8 h-8 text-amber-400" />
-              <div className="max-w-md space-y-1">
-                <h4 className="font-semibold text-sm">Map Unavailable</h4>
-                <p className="text-xs text-stone-300">{mapLoadError}</p>
+            <>
+              <iframe
+                key={`embed-${selectedLocation?.latitude ?? DEFAULT_MAP_CENTER.lat}-${selectedLocation?.longitude ?? DEFAULT_MAP_CENTER.lng}`}
+                title="Villa Location Preview"
+                src={`https://maps.google.com/maps?q=${selectedLocation?.latitude ?? DEFAULT_MAP_CENTER.lat},${selectedLocation?.longitude ?? DEFAULT_MAP_CENTER.lng}&hl=en&z=15&output=embed`}
+                width="100%"
+                height="100%"
+                style={{ border: 0 }}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="w-full h-full absolute inset-0 z-10"
+              />
+              <div className="absolute top-3 left-3 right-3 z-20 pointer-events-none flex justify-center">
+                <div className="px-3.5 py-2 rounded-xl bg-[#202020]/90 backdrop-blur-md text-amber-300 text-[11px] font-medium border border-amber-400/30 shadow-lg flex items-center gap-2 max-w-lg pointer-events-auto">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                  <span>{mapLoadError}</span>
+                </div>
               </div>
-            </div>
+            </>
           )}
 
           {/* Helper banner at bottom of map */}

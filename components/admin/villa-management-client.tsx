@@ -51,6 +51,9 @@ export interface SerializedVilla {
     | string;
   zone?: string;
   googleMapsUrl?: string;
+  reviewsUrl?: string;
+  rating?: number;
+  reviewsCount?: number;
   latitude?: number;
   longitude?: number;
   placeId?: string;
@@ -120,6 +123,9 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
     placeId: "",
     zone: "Lake Pichola Waterfront",
     googleMapsUrl: "",
+    reviewsUrl: "",
+    rating: 4.95,
+    reviewsCount: 18,
     latitude: 24.576,
     longitude: 73.678,
     mapX: 58,
@@ -168,6 +174,9 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
       placeId: "",
       zone: "",
       googleMapsUrl: "",
+      reviewsUrl: "",
+      rating: 4.95,
+      reviewsCount: 18,
       latitude: NaN,
       longitude: NaN,
       mapX: 50,
@@ -243,6 +252,9 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
       placeId: locPlaceId,
       zone: villa.zone || "Udaipur Sanctuary Enclave",
       googleMapsUrl: villa.googleMapsUrl || "",
+      reviewsUrl: villa.reviewsUrl || "",
+      rating: villa.rating !== undefined ? villa.rating : 4.95,
+      reviewsCount: villa.reviewsCount !== undefined ? villa.reviewsCount : 18,
       latitude: locLat,
       longitude: locLng,
       mapX: villa.mapX !== undefined ? villa.mapX : 50,
@@ -507,6 +519,9 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
       googleMapsUrl:
         formData.googleMapsUrl.trim() ||
         `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+      reviewsUrl: formData.reviewsUrl.trim(),
+      rating: Number(formData.rating),
+      reviewsCount: Number(formData.reviewsCount),
       latitude: lat,
       longitude: lng,
       placeId: formData.placeId ? formData.placeId.trim() : "",
@@ -612,7 +627,7 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
         </button>
       </div>
 
-      {/* Villa Portfolio Table */}
+      {/* Villa Portfolio List (Mobile Cards) & Table (Desktop) */}
       <div className="bg-white dark:bg-[#202020] rounded-xl border border-[#E8E8E8] dark:border-[#333333] overflow-hidden shadow-xs">
         {filteredVillas.length === 0 ? (
           <div className="p-12 text-center text-[#66635F] dark:text-[#BDB8B0] space-y-3">
@@ -627,164 +642,306 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-[#F7F7F6] dark:bg-[#171717] border-b border-[#E8E8E8] dark:border-[#333333] text-[#66635F] dark:text-[#BDB8B0] uppercase text-[10px] font-semibold tracking-wider">
-                  <th className="py-3 px-4">Villa Residence</th>
-                  <th className="py-3 px-4">Location / Zone</th>
-                  <th className="py-3 px-4 text-right">Price / Night</th>
-                  <th className="py-3 px-4 text-center">Specs</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8E8E8] dark:divide-[#333333] text-[#202020] dark:text-[#FCFBF8]">
-                {filteredVillas.map((villa) => {
-                  const coverImage = getPrimaryVillaImageUrl(villa.images);
-                  const isDeleting = deletingId === villa._id;
+          <>
+            {/* Mobile View (< md): Responsive Stacked Cards with All Actions Visible */}
+            <div className="md:hidden divide-y divide-[#E8E8E8] dark:divide-[#333333]">
+              {filteredVillas.map((villa) => {
+                const coverImage = getPrimaryVillaImageUrl(villa.images);
+                const isDeleting = deletingId === villa._id;
 
-                  return (
-                    <tr
-                      key={villa._id}
-                      className="hover:bg-[#F7F7F6]/60 dark:hover:bg-[#171717]/50 transition-colors"
-                    >
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] flex-shrink-0">
-                            <Image src={coverImage} alt={villa.name} fill sizes="48px" className="object-cover" />
+                const address =
+                  typeof villa.location === "object" && villa.location !== null
+                    ? villa.location.address || villa.zone || "Daranga Sanctuary"
+                    : typeof villa.location === "string" && villa.location
+                    ? villa.location
+                    : villa.zone || "Daranga Sanctuary";
+
+                const hasValidCoords =
+                  typeof villa.latitude === "number" &&
+                  !isNaN(villa.latitude) &&
+                  typeof villa.longitude === "number" &&
+                  !isNaN(villa.longitude) &&
+                  villa.latitude !== 0 &&
+                  villa.longitude !== 0;
+
+                return (
+                  <div key={villa._id} className="p-3.5 space-y-3 text-xs">
+                    {/* Top: Thumbnail + Name + Status */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] flex-shrink-0">
+                          <Image src={coverImage} alt={villa.name} fill sizes="56px" className="object-cover" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-serif font-bold text-[#202020] dark:text-[#FCFBF8] text-sm truncate">
+                            {villa.name}
                           </div>
-                          <div>
-                            <div className="font-serif font-bold text-[#202020] dark:text-[#FCFBF8] text-sm">
-                              {villa.name}
-                            </div>
-                            <div className="text-[11px] text-[#66635F] dark:text-[#BDB8B0] font-mono">
-                              /villas/{villa.slug}
-                            </div>
+                          <div className="text-[11px] text-[#66635F] dark:text-[#BDB8B0] font-mono truncate">
+                            /villas/{villa.slug}
+                          </div>
+                          <div className="font-sans font-bold text-[#202020] dark:text-[#FCFBF8] text-xs mt-0.5">
+                            {formatCurrency(villa.pricePerNight)}
+                            <span className="font-normal text-[10px] text-[#66635F] dark:text-[#BDB8B0]"> / night</span>
                           </div>
                         </div>
-                      </td>
+                      </div>
 
-                      <td className="py-3.5 px-4 text-[#66635F] dark:text-[#BDB8B0]">
-                        {(() => {
-                          const address =
-                            typeof villa.location === "object" && villa.location !== null
-                              ? villa.location.address || villa.zone || "Daranga Sanctuary"
-                              : typeof villa.location === "string" && villa.location
-                              ? villa.location
-                              : villa.zone || "Daranga Sanctuary";
+                      <span
+                        className={`inline-block px-2 py-0.5 text-[10px] font-semibold rounded-full uppercase tracking-wider flex-shrink-0 ${
+                          villa.status === "ACTIVE"
+                            ? "bg-[#3F7658]/10 text-[#3F7658] border border-[#3F7658]/30"
+                            : "bg-[#8A8782]/10 text-[#66635F] border border-[#E8E8E8] dark:border-[#333333]"
+                        }`}
+                      >
+                        {villa.status}
+                      </span>
+                    </div>
 
-                          const hasValidCoords =
-                            typeof villa.latitude === "number" &&
-                            !isNaN(villa.latitude) &&
-                            typeof villa.longitude === "number" &&
-                            !isNaN(villa.longitude) &&
-                            villa.latitude !== 0 &&
-                            villa.longitude !== 0;
-
-                          return (
-                            <div className="space-y-1">
-                              <div className="font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-[#EFA1AA] flex-shrink-0" />
-                                <span className="truncate max-w-[180px]">{villa.zone || "Udaipur, Rajasthan"}</span>
-                              </div>
-                              <div className="text-[11px] truncate max-w-xs text-[#66635F] dark:text-[#BDB8B0]">
-                                {address}
-                              </div>
-                              {hasValidCoords ? (
-                                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#3F7658]/10 border border-[#3F7658]/20 text-[10px] font-mono text-[#3F7658]">
-                                  <span>📍 GPS: {villa.latitude?.toFixed(4)}, {villa.longitude?.toFixed(4)}</span>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5 pt-0.5">
-                                  <span className="text-[10px] text-[#D9822B] font-medium">
-                                    ⚠️ Location needs to be verified
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditModal(villa)}
-                                    className="px-2 py-0.5 rounded bg-[#202020] hover:bg-[#333333] text-white text-[9px] font-bold"
-                                  >
-                                    Set Exact Location
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right font-sans font-bold text-[#202020] dark:text-[#FCFBF8]">
-                        {formatCurrency(villa.pricePerNight)}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center text-[#66635F] dark:text-[#BDB8B0]">
-                        <div className="flex items-center justify-center gap-2">
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="w-3 h-3 text-[#EFA1AA]" />
-                            <span>{villa.maxGuests}</span>
-                          </span>
-                          <span>•</span>
-                          <span className="inline-flex items-center gap-1">
-                            <Bed className="w-3 h-3 text-[#EFA1AA]" />
-                            <span>{villa.bedrooms || 1}BHK</span>
-                          </span>
-                          <span>•</span>
-                          <span className="inline-flex items-center gap-1">
-                            <Bath className="w-3 h-3 text-[#EFA1AA]" />
-                            <span>{villa.bathrooms || 1}B</span>
-                          </span>
+                    {/* Middle: Location & Specs */}
+                    <div className="p-2.5 rounded-lg bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#EFA1AA] flex-shrink-0" />
+                            <span className="truncate">{villa.zone || "Udaipur, Rajasthan"}</span>
+                          </div>
+                          <div className="text-[11px] text-[#66635F] dark:text-[#BDB8B0] line-clamp-1">
+                            {address}
+                          </div>
                         </div>
-                      </td>
 
-                      <td className="py-3.5 px-4 text-center">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 text-[10px] font-semibold rounded-full uppercase tracking-wider ${
-                            villa.status === "ACTIVE"
-                              ? "bg-[#3F7658]/10 text-[#3F7658] border border-[#3F7658]/30"
-                              : "bg-[#8A8782]/10 text-[#66635F] border border-[#E8E8E8] dark:border-[#333333]"
-                          }`}
-                        >
-                          {villa.status}
+                        {hasValidCoords ? (
+                          <span className="px-1.5 py-0.5 rounded bg-[#3F7658]/10 border border-[#3F7658]/20 text-[10px] font-mono text-[#3F7658] flex-shrink-0">
+                            GPS OK
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(villa)}
+                            className="px-2 py-0.5 rounded bg-[#D9822B]/15 border border-[#D9822B]/30 text-[#B26417] dark:text-[#D9822B] text-[10px] font-semibold flex-shrink-0"
+                          >
+                            Set Location
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-3 pt-1.5 border-t border-[#E8E8E8] dark:border-[#333333] text-[11px] text-[#66635F] dark:text-[#BDB8B0]">
+                        <span className="inline-flex items-center gap-1">
+                          <Users className="w-3 h-3 text-[#EFA1AA]" />
+                          <span>{villa.maxGuests} Guests</span>
                         </span>
-                      </td>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Bed className="w-3 h-3 text-[#EFA1AA]" />
+                          <span>{villa.bedrooms || 1} BHK</span>
+                        </span>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Bath className="w-3 h-3 text-[#EFA1AA]" />
+                          <span>{villa.bathrooms || 1} Baths</span>
+                        </span>
+                      </div>
+                    </div>
 
-                      <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                        <button
-                          onClick={() => openEditModal(villa)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#F7F7F6] dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF8] border border-[#E8E8E8] dark:border-[#333333] hover:border-[#EFA1AA] transition-colors"
-                        >
-                          <Edit2 className="w-3 h-3" />
-                          <span>Edit</span>
-                        </button>
+                    {/* Bottom: Full-Width Action Buttons Row (No Sliding Needed) */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(villa)}
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-semibold rounded-lg bg-[#202020] hover:bg-[#333333] text-white transition-colors"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-[#EFA1AA]" />
+                        <span>Edit</span>
+                      </button>
 
-                        <button
-                          onClick={() => handleToggleStatus(villa._id, villa.status)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors ${
-                            villa.status === "ACTIVE"
-                              ? "bg-[#F6D2B8]/40 text-[#202020] border-[#F6D2B8] hover:bg-[#F6D2B8]/60"
-                              : "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30 hover:bg-[#3F7658]/20"
-                          }`}
-                        >
-                          <Power className="w-3 h-3" />
-                          <span>{villa.status === "ACTIVE" ? "Deactivate" : "Activate"}</span>
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(villa._id, villa.status)}
+                        className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                          villa.status === "ACTIVE"
+                            ? "bg-[#F6D2B8]/40 text-[#202020] border-[#F6D2B8]"
+                            : "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
+                        }`}
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                        <span>{villa.status === "ACTIVE" ? "Deactivate" : "Activate"}</span>
+                      </button>
 
-                        <button
-                          disabled={isDeleting}
-                          onClick={() => handleDeleteVilla(villa)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#C94A4A]/10 text-[#C94A4A] border border-[#C94A4A]/30 hover:bg-[#C94A4A]/20 transition-colors disabled:opacity-50"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>{isDeleting ? "Deleting..." : "Delete"}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => handleDeleteVilla(villa)}
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-semibold rounded-lg bg-[#C94A4A]/10 text-[#C94A4A] border border-[#C94A4A]/30 hover:bg-[#C94A4A]/20 transition-colors disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{isDeleting ? "..." : "Delete"}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop View (md+): Full Portfolio Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#F7F7F6] dark:bg-[#171717] border-b border-[#E8E8E8] dark:border-[#333333] text-[#66635F] dark:text-[#BDB8B0] uppercase text-[10px] font-semibold tracking-wider">
+                    <th className="py-3 px-4">Villa Residence</th>
+                    <th className="py-3 px-4">Location / Zone</th>
+                    <th className="py-3 px-4 text-right">Price / Night</th>
+                    <th className="py-3 px-4 text-center">Specs</th>
+                    <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8E8] dark:divide-[#333333] text-[#202020] dark:text-[#FCFBF8]">
+                  {filteredVillas.map((villa) => {
+                    const coverImage = getPrimaryVillaImageUrl(villa.images);
+                    const isDeleting = deletingId === villa._id;
+
+                    return (
+                      <tr
+                        key={villa._id}
+                        className="hover:bg-[#F7F7F6]/60 dark:hover:bg-[#171717]/50 transition-colors"
+                      >
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3">
+                            <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] flex-shrink-0">
+                              <Image src={coverImage} alt={villa.name} fill sizes="48px" className="object-cover" />
+                            </div>
+                            <div>
+                              <div className="font-serif font-bold text-[#202020] dark:text-[#FCFBF8] text-sm">
+                                {villa.name}
+                              </div>
+                              <div className="text-[11px] text-[#66635F] dark:text-[#BDB8B0] font-mono">
+                                /villas/{villa.slug}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-[#66635F] dark:text-[#BDB8B0]">
+                          {(() => {
+                            const address =
+                              typeof villa.location === "object" && villa.location !== null
+                                ? villa.location.address || villa.zone || "Daranga Sanctuary"
+                                : typeof villa.location === "string" && villa.location
+                                ? villa.location
+                                : villa.zone || "Daranga Sanctuary";
+
+                            const hasValidCoords =
+                              typeof villa.latitude === "number" &&
+                              !isNaN(villa.latitude) &&
+                              typeof villa.longitude === "number" &&
+                              !isNaN(villa.longitude) &&
+                              villa.latitude !== 0 &&
+                              villa.longitude !== 0;
+
+                            return (
+                              <div className="space-y-1">
+                                <div className="font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-1">
+                                  <MapPin className="w-3.5 h-3.5 text-[#EFA1AA] flex-shrink-0" />
+                                  <span className="truncate max-w-[180px]">{villa.zone || "Udaipur, Rajasthan"}</span>
+                                </div>
+                                <div className="text-[11px] truncate max-w-xs text-[#66635F] dark:text-[#BDB8B0]">
+                                  {address}
+                                </div>
+                                {hasValidCoords ? (
+                                  <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#3F7658]/10 border border-[#3F7658]/20 text-[10px] font-mono text-[#3F7658]">
+                                    <span>📍 GPS: {villa.latitude?.toFixed(4)}, {villa.longitude?.toFixed(4)}</span>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5 pt-0.5">
+                                    <span className="text-[10px] text-[#D9822B] font-medium">
+                                      ⚠️ Location needs to be verified
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditModal(villa)}
+                                      className="px-2 py-0.5 rounded bg-[#202020] hover:bg-[#333333] text-white text-[9px] font-bold"
+                                    >
+                                      Set Exact Location
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right font-sans font-bold text-[#202020] dark:text-[#FCFBF8]">
+                          {formatCurrency(villa.pricePerNight)}
+                        </td>
+
+                        <td className="py-3.5 px-4 text-center text-[#66635F] dark:text-[#BDB8B0]">
+                          <div className="flex items-center justify-center gap-2">
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="w-3 h-3 text-[#EFA1AA]" />
+                              <span>{villa.maxGuests}</span>
+                            </span>
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Bed className="w-3 h-3 text-[#EFA1AA]" />
+                              <span>{villa.bedrooms || 1}BHK</span>
+                            </span>
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Bath className="w-3 h-3 text-[#EFA1AA]" />
+                              <span>{villa.bathrooms || 1}B</span>
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-center">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 text-[10px] font-semibold rounded-full uppercase tracking-wider ${
+                              villa.status === "ACTIVE"
+                                ? "bg-[#3F7658]/10 text-[#3F7658] border border-[#3F7658]/30"
+                                : "bg-[#8A8782]/10 text-[#66635F] border border-[#E8E8E8] dark:border-[#333333]"
+                            }`}
+                          >
+                            {villa.status}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                          <button
+                            onClick={() => openEditModal(villa)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#F7F7F6] dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF8] border border-[#E8E8E8] dark:border-[#333333] hover:border-[#EFA1AA] transition-colors"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleToggleStatus(villa._id, villa.status)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors ${
+                              villa.status === "ACTIVE"
+                                ? "bg-[#F6D2B8]/40 text-[#202020] border-[#F6D2B8] hover:bg-[#F6D2B8]/60"
+                                : "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30 hover:bg-[#3F7658]/20"
+                            }`}
+                          >
+                            <Power className="w-3 h-3" />
+                            <span>{villa.status === "ACTIVE" ? "Deactivate" : "Activate"}</span>
+                          </button>
+
+                          <button
+                            disabled={isDeleting}
+                            onClick={() => handleDeleteVilla(villa)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#C94A4A]/10 text-[#C94A4A] border border-[#C94A4A]/30 hover:bg-[#C94A4A]/20 transition-colors disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>{isDeleting ? "Deleting..." : "Delete"}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -875,6 +1032,50 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
                     placeholder="Describe villa highlights, lake views, architectural aesthetics..."
                     className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#333333] text-xs text-[#202020] dark:text-[#FCFBF8] focus:outline-none focus:border-[#EFA1AA]"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] mb-1">
+                      Guest Reviews Link (Google / External URL)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="url"
+                      value={formData.reviewsUrl}
+                      onChange={(e) => setFormData({ ...formData, reviewsUrl: e.target.value })}
+                      placeholder="https://g.page/r/.../review or https://maps.app.goo.gl/..."
+                      className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#333333] text-xs text-[#202020] dark:text-[#FCFBF8] focus:outline-none focus:border-[#EFA1AA]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] mb-1">
+                      Rating (0 - 5)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="5"
+                      value={formData.rating}
+                      onChange={(e) => setFormData({ ...formData, rating: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#333333] text-xs text-[#202020] dark:text-[#FCFBF8] focus:outline-none focus:border-[#EFA1AA]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#66635F] dark:text-[#BDB8B0] mb-1">
+                      Reviews Count
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={formData.reviewsCount}
+                      onChange={(e) => setFormData({ ...formData, reviewsCount: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#333333] text-xs text-[#202020] dark:text-[#FCFBF8] focus:outline-none focus:border-[#EFA1AA]"
+                    />
+                  </div>
                 </div>
               </div>
 

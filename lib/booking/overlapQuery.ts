@@ -1,6 +1,5 @@
 // lib/booking/overlapQuery.ts
 // Helper to build MongoDB query for overlapping bookings, used by availability checks.
-// Extracted from availability.ts to avoid ESBuild export issues.
 
 import mongoose from "mongoose";
 
@@ -12,15 +11,30 @@ export function buildOverlapBookingQuery(
 ): Record<string, unknown> {
   const now = new Date();
   const query: Record<string, unknown> = {
-    villaId,
+    villaId: mongoose.Types.ObjectId.isValid(villaId)
+      ? new mongoose.Types.ObjectId(villaId)
+      : villaId,
     checkIn: { $lt: checkOutDate },
     checkOut: { $gt: checkInDate },
     $or: [
+      // 1. Definitively confirmed stays
       { status: { $in: ["CONFIRMED", "COMPLETED"] } },
-      { paymentStatus: "PAID" },
+      // 2. Paid or partially paid stays
+      { paymentStatus: { $in: ["PAID", "PARTIALLY_PAID"] } },
+      // 3. Approved booking requests with an active hold window
+      {
+        status: "APPROVED",
+        paymentStatus: { $ne: "PAID" },
+        $or: [
+          { paymentHoldExpiresAt: { $exists: false } },
+          { paymentHoldExpiresAt: null },
+          { paymentHoldExpiresAt: { $gt: now } },
+        ],
+      },
+      // 4. Legacy PENDING bookings with an active hold window (backward compatibility)
       {
         status: "PENDING",
-        paymentStatus: { $ne: "PAID" },
+        paymentStatus: { $nin: ["PAID", "PARTIALLY_PAID"] },
         $or: [
           { paymentHoldExpiresAt: { $exists: false } },
           { paymentHoldExpiresAt: null },
@@ -31,7 +45,9 @@ export function buildOverlapBookingQuery(
   };
 
   if (excludeBookingId && mongoose.Types.ObjectId.isValid(excludeBookingId)) {
-    (query as Record<string, unknown> & { _id?: { $ne: string } })._id = { $ne: excludeBookingId };
+    (query as Record<string, unknown> & { _id?: { $ne: mongoose.Types.ObjectId } })._id = {
+      $ne: new mongoose.Types.ObjectId(excludeBookingId),
+    };
   }
 
   return query;

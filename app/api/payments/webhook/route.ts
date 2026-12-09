@@ -8,7 +8,6 @@ import { triggerBookingConfirmationEmails } from "@/lib/email";
 export async function POST(request: Request) {
   try {
     // 1. Read Raw String Body for Cryptographic HMAC SHA256 Verification
-    // Next.js App Router request.text() receives the untouched raw body stream
     const rawBody = await request.text();
     const signature = request.headers.get("x-razorpay-signature");
 
@@ -21,7 +20,6 @@ export async function POST(request: Request) {
     }
 
     // 2. Verify HMAC SHA256 Webhook Signature with RAZORPAY_WEBHOOK_SECRET
-    // Never uses RAZORPAY_KEY_SECRET for webhook verification
     let isSignatureValid = false;
     try {
       isSignatureValid = verifyRazorpayWebhookSignature({
@@ -66,7 +64,6 @@ export async function POST(request: Request) {
     const amountInPaise = paymentEntity?.amount ?? orderEntity?.amount_paid ?? orderEntity?.amount;
     const currency = paymentEntity?.currency || orderEntity?.currency;
 
-    // Deterministic Event ID: Use header/payload ID, or fallback to deterministic order/payment tuple
     const eventId =
       request.headers.get("x-razorpay-event-id") ||
       event?.event_id ||
@@ -81,7 +78,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Webhook Idempotency: Prevent processing duplicate event deliveries using PaymentWebhookEvent
+    // 4. Webhook Idempotency: Prevent processing duplicate event deliveries
     await connectToDatabase();
 
     try {
@@ -128,37 +125,34 @@ export async function POST(request: Request) {
         }
 
         if (booking.status === "CANCELLED") {
-          console.warn(`[Razorpay Webhook] Booking ${booking._id} is CANCELLED. Payment not applied.`);
+          console.warn(`[Razorpay Webhook] Booking ${booking._id} is CANCELLED. Payment ignored.`);
           return NextResponse.json(
             { status: "ok", message: "Booking is cancelled. Event ignored." },
             { status: 200 }
           );
         }
 
-        // Validate currency and amount match before confirming
-        const expectedPaise = Math.round(booking.totalAmount * 100);
-        if (currency !== "INR" || Number(amountInPaise) !== expectedPaise) {
-          console.error(`[Razorpay Webhook Amount/Currency Mismatch] Booking ${booking._id}:`, {
-            webhookAmount: amountInPaise,
-            expectedAmount: expectedPaise,
-            webhookCurrency: currency,
-            expectedCurrency: "INR",
-          });
+        // Validate currency
+        if (currency !== "INR") {
+          console.error(`[Razorpay Webhook Currency Mismatch] Currency is not INR: ${currency}`);
           return NextResponse.json(
-            { status: "ok", message: "Payment amount or currency mismatch." },
+            { status: "ok", message: "Currency mismatch." },
             { status: 200 }
           );
         }
 
-        // Prevent payment ID collision across bookings
+        // Check if this paymentId was already applied to another booking
         if (paymentId) {
           const conflictingBooking = await Booking.findOne({
-            razorpayPaymentId: paymentId,
+            $or: [
+              { razorpayPaymentId: paymentId },
+              { "payments.razorpayPaymentId": paymentId },
+            ],
             _id: { $ne: booking._id },
           });
 
           if (conflictingBooking) {
-            console.error(`[Razorpay Webhook Collision] Payment ${paymentId} already applied to booking ${conflictingBooking._id}`);
+            console.error(`[Razorpay Webhook Collision] Payment ${paymentId} already on ${conflictingBooking._id}`);
             return NextResponse.json(
               { status: "ok", message: "Payment ID already applied to another booking." },
               { status: 200 }
@@ -166,25 +160,73 @@ export async function POST(request: Request) {
           }
         }
 
-        // Atomic update to PAID and CONFIRMED
-        await Booking.updateOne(
-          {
-            _id: booking._id,
-            status: { $ne: "CANCELLED" },
-          },
-          {
-            $set: {
-              paymentStatus: "PAID",
-              status: "CONFIRMED",
-              ...(paymentId ? { razorpayPaymentId: paymentId } : {}),
-            },
-          }
+        // Idempotency: check if payment record already in booking.payments
+        const alreadyRecorded = booking.payments?.some(
+          (p) => (p.paymentId || p.razorpayPaymentId) === paymentId
         );
 
-        console.log(`[Razorpay Webhook] Successfully confirmed booking ${booking._id} via ${eventType}`);
+        if (!alreadyRecorded) {
+          const paidRupees = Math.round(Number(amountInPaise) / 100);
+          const currentPaid = booking.amountPaid || 0;
+          const totalAmount = booking.totalAmount;
 
-        // Idempotently dispatch booking confirmation emails
-        await triggerBookingConfirmationEmails(booking._id.toString());
+          let paymentType: "ADVANCE" | "FULL" | "BALANCE" = "FULL";
+          if (booking.status === "CONFIRMED" && booking.paymentStatus === "PARTIALLY_PAID") {
+            paymentType = "BALANCE";
+          } else if (paidRupees < totalAmount) {
+            paymentType = "ADVANCE";
+          } else {
+            paymentType = "FULL";
+          }
+
+          const newAmountPaid = currentPaid + paidRupees;
+          const newRemainingAmount = Math.max(0, totalAmount - newAmountPaid);
+          const newPaymentStatus = newRemainingAmount <= 0 ? "PAID" : "PARTIALLY_PAID";
+          const newBookingStatus = "CONFIRMED";
+
+          const paymentRecord = {
+            paymentType,
+            amount: paidRupees,
+            amountInPaise: Number(amountInPaise),
+            razorpayOrderId: orderId,
+            razorpayPaymentId: paymentId || `webhook_pay_${Date.now()}`,
+            status: "PAID" as const,
+            paidAt: new Date(),
+          };
+
+          const now = new Date();
+          const historyItem = {
+            status: newBookingStatus,
+            changedAt: now,
+            changedBy: "Razorpay Webhook",
+            reason: `Webhook received ${eventType}: recorded ${paymentType} payment of ₹${paidRupees.toLocaleString("en-IN")}.`,
+          };
+
+          await Booking.updateOne(
+            {
+              _id: booking._id,
+              status: { $ne: "CANCELLED" },
+              ...(paymentId ? { "payments.razorpayPaymentId": { $ne: paymentId } } : {}),
+            },
+            {
+              $set: {
+                status: newBookingStatus,
+                paymentStatus: newPaymentStatus,
+                amountPaid: newAmountPaid,
+                remainingAmount: newRemainingAmount,
+                ...(paymentId ? { razorpayPaymentId: paymentId } : {}),
+                paymentHoldExpiresAt: undefined,
+              },
+              $push: {
+                payments: paymentRecord,
+                statusHistory: historyItem,
+              },
+            }
+          );
+
+          console.log(`[Razorpay Webhook] Successfully processed payment for booking ${booking._id}`);
+          await triggerBookingConfirmationEmails(booking._id.toString());
+        }
       }
     }
 
@@ -194,37 +236,45 @@ export async function POST(request: Request) {
         const booking = await Booking.findOne({ razorpayOrderId: orderId });
 
         if (booking) {
-          // Never downgrade an already PAID or CONFIRMED booking due to a delayed failure event
-          if (booking.paymentStatus === "PAID" || booking.status === "CONFIRMED") {
+          // Never downgrade an already PAID, PARTIALLY_PAID, or CONFIRMED booking due to a delayed failure event!
+          if (
+            booking.paymentStatus === "PAID" ||
+            booking.paymentStatus === "PARTIALLY_PAID" ||
+            booking.status === "CONFIRMED"
+          ) {
             console.log(
-              `[Razorpay Webhook] Ignored delayed payment.failed event for already PAID/CONFIRMED booking ${booking._id}.`
+              `[Razorpay Webhook] Ignored delayed payment.failed event for confirmed booking ${booking._id}.`
             );
-          } else if (booking.status === "PENDING") {
+          } else {
+            // Keep status but record failure in history
             await Booking.updateOne(
               {
                 _id: booking._id,
-                paymentStatus: { $ne: "PAID" },
-                status: "PENDING",
+                paymentStatus: "UNPAID",
               },
               {
-                $set: {
-                  paymentStatus: "FAILED",
+                $push: {
+                  statusHistory: {
+                    status: booking.status,
+                    changedAt: new Date(),
+                    changedBy: "Razorpay Webhook",
+                    reason: `Payment attempt failed on gateway (Event: ${eventId})`,
+                  },
                 },
               }
             );
-            console.log(`[Razorpay Webhook] Updated booking ${booking._id} paymentStatus to FAILED.`);
+            console.log(`[Razorpay Webhook] Recorded failed payment attempt on booking ${booking._id}.`);
           }
         }
       }
     }
 
-    // Return HTTP 200 OK to acknowledge webhook receipt
     return NextResponse.json(
       { status: "ok", message: "Webhook event processed." },
       { status: 200 }
     );
   } catch (error: unknown) {
-    const errMessage = error instanceof Error ? error.message : "Webhook processing error";
+    const errMessage = error instanceof Error ? error.message : "Webhook error";
     console.error("Razorpay Webhook Error:", errMessage);
 
     return NextResponse.json(

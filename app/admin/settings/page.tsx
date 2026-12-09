@@ -13,7 +13,7 @@ export default async function AdminSettingsPage() {
 
   return (
     <AdminLayoutShell adminName={admin.name} adminEmail={admin.email} pageTitle="Settings">
-      <div className="border-b border-[#E8E8E8] dark:border-[#383633] pb-5">
+      <div className="hidden sm:block border-b border-[#E8E8E8] dark:border-[#383633] pb-5">
         <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#202020] dark:text-[#FCFBF8]">
           System Settings &amp; Preferences
         </h1>

@@ -88,35 +88,62 @@ export async function PATCH(
       );
     }
 
-    const updateFields: Record<string, unknown> = {};
+    const validStatuses = [
+      "PENDING_APPROVAL",
+      "APPROVED",
+      "REJECTED",
+      "CONFIRMED",
+      "CANCELLED",
+      "EXPIRED",
+      "COMPLETED",
+    ];
 
-    if (status && ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"].includes(status)) {
-      updateFields.status = status;
-      if (status === "CANCELLED") {
-        updateFields.paymentHoldExpiresAt = undefined;
+    const validPaymentStatuses = [
+      "UNPAID",
+      "PARTIALLY_PAID",
+      "PAID",
+      "PENDING",
+      "FAILED",
+      "REFUNDED",
+    ];
+
+    const now = new Date();
+    if (status && validStatuses.includes(status)) {
+      booking.status = status;
+      if (status === "CANCELLED" || status === "REJECTED" || status === "EXPIRED") {
+        booking.paymentHoldExpiresAt = undefined;
+      }
+      if (!booking.statusHistory) booking.statusHistory = [];
+      booking.statusHistory.push({
+        status,
+        changedAt: now,
+        changedBy: admin.email,
+        reason: `Status updated by admin to ${status}`,
+      });
+    }
+
+    if (paymentStatus && validPaymentStatuses.includes(paymentStatus)) {
+      booking.paymentStatus = paymentStatus;
+      if (paymentStatus === "PAID") {
+        booking.amountPaid = booking.totalAmount;
+        booking.remainingAmount = 0;
       }
     }
 
-    if (paymentStatus && ["UNPAID", "PENDING", "PAID", "FAILED", "REFUNDED"].includes(paymentStatus)) {
-      updateFields.paymentStatus = paymentStatus;
-    }
-
     if (notes !== undefined) {
-      updateFields.notes = String(notes).trim();
+      booking.notes = String(notes).trim();
     }
 
-    const updatedBooking = await Booking.findByIdAndUpdate(
-      id,
-      { $set: updateFields },
-      { new: true }
-    )
+    await booking.save();
+
+    const updatedBooking = await Booking.findById(id)
       .populate("villaId", "name title slug location pricePerNight images heroImage address city")
       .lean();
 
     return NextResponse.json(
       {
         success: true,
-        message: status === "CANCELLED" ? "Booking cancelled and inventory released." : "Booking updated successfully.",
+        message: "Booking updated successfully.",
         data: updatedBooking,
       },
       { status: 200 }
@@ -154,7 +181,7 @@ export async function DELETE(
 
     await connectToDatabase();
 
-    // Safe cancellation flow: update status to CANCELLED instead of hard deleting
+    const now = new Date();
     const updatedBooking = await Booking.findByIdAndUpdate(
       id,
       {
@@ -163,6 +190,14 @@ export async function DELETE(
         },
         $unset: {
           paymentHoldExpiresAt: 1,
+        },
+        $push: {
+          statusHistory: {
+            status: "CANCELLED",
+            changedAt: now,
+            changedBy: admin.email,
+            reason: "Reservation cancelled by admin. Inventory released.",
+          },
         },
       },
       { new: true }

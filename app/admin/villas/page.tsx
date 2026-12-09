@@ -26,6 +26,9 @@ export default async function AdminVillasPage() {
     location: v.location || "",
     zone: v.zone || "Udaipur, Rajasthan",
     googleMapsUrl: v.googleMapsUrl || "",
+    reviewsUrl: v.reviewsUrl || "",
+    rating: v.rating !== undefined ? v.rating : 4.95,
+    reviewsCount: v.reviewsCount !== undefined ? v.reviewsCount : 18,
     latitude: v.latitude !== undefined ? v.latitude : 24.5854,
     longitude: v.longitude !== undefined ? v.longitude : 73.7125,
     mapX: v.mapX !== undefined ? v.mapX : 50,
@@ -45,7 +48,7 @@ export default async function AdminVillasPage() {
 
   return (
     <AdminLayoutShell adminName={admin.name} adminEmail={admin.email} pageTitle="Villas">
-      <div className="border-b border-[#E8E6E2] dark:border-[#383633] pb-5">
+      <div className="hidden sm:block border-b border-[#E8E6E2] dark:border-[#383633] pb-5">
         <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#202020] dark:text-[#FCFBF8]">
           Villa Portfolio Management
         </h1>

@@ -138,6 +138,11 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
   const activeImage = galleryImages[activeImageIndex] || galleryImages[0];
   const displayedAmenities = villa.amenities ? villa.amenities.slice(0, 8) : [];
   const hasMoreAmenities = villa.amenities && villa.amenities.length > 8;
+  const rawReviewsUrl = typeof villa.reviewsUrl === "string" ? villa.reviewsUrl.trim() : "";
+  const hasReviewsUrl = /^https?:\/\//i.test(rawReviewsUrl);
+  const safeReviewsUrl = hasReviewsUrl ? rawReviewsUrl : "";
+  const displayRating = typeof villa.rating === "number" ? villa.rating : 4.95;
+  const displayReviewsCount = typeof villa.reviewsCount === "number" ? villa.reviewsCount : 18;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FCFBF9] dark:bg-[#171717] font-sans text-[#202020] dark:text-[#FCFBF9] selection:bg-[#EFA1AA] selection:text-[#202020]">
@@ -164,19 +169,31 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
                   <span className="text-[#999999]">•</span>
                   <span className="flex items-center gap-1 font-bold text-[#202020] dark:text-[#FCFBF9]">
                     <Star className="w-3.5 h-3.5 fill-[#EFA1AA] text-[#EFA1AA]" />
-                    <span>{villa.rating || "4.9"}/5</span>
+                    <span>{displayRating}/5</span>
                   </span>
                   <span className="text-[#999999]">•</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const el = document.getElementById("select-dates");
-                      el?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="text-[#2563EB] hover:underline font-medium cursor-pointer"
-                  >
-                    {villa.reviewsCount || 48} Reviews
-                  </button>
+                  {hasReviewsUrl ? (
+                    <a
+                      href={safeReviewsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#2563EB] hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{displayReviewsCount} Reviews</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById("villa-reviews");
+                        el?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      className="text-[#2563EB] hover:underline font-medium cursor-pointer"
+                    >
+                      {displayReviewsCount} Reviews
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -860,6 +877,70 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
                       </div>
                     );
                   })()}
+                </div>
+
+                {/* 11. Guest Reviews Section */}
+                <div className="space-y-6 pt-2" id="villa-reviews">
+                  <div className="space-y-2">
+                    <span className="text-[10px] uppercase font-semibold text-[#EFA1AA] tracking-[0.25em]">
+                      GUEST EXPERIENCES &amp; REVIEWS
+                    </span>
+                    <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#202020] dark:text-[#FCFBF9]">
+                      Guest Reviews
+                    </h2>
+                  </div>
+
+                  <div className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="flex items-center gap-1">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star key={i} className="w-4 h-4 fill-[#EFA1AA] text-[#EFA1AA]" />
+                          ))}
+                        </div>
+                        <span className="font-sans text-lg font-bold text-[#202020] dark:text-[#FCFBF9]">
+                          {displayRating} / 5
+                        </span>
+                        <span className="text-[#999999]">•</span>
+                        <span className="text-xs sm:text-sm font-medium text-[#555555] dark:text-[#BDBDBD]">
+                          {displayReviewsCount} Verified Reviews
+                        </span>
+                      </div>
+
+                      <p className="text-xs sm:text-sm text-[#555555] dark:text-[#BDBDBD] max-w-lg leading-relaxed font-normal">
+                        Read verified guest impressions from stays at {villa.name}, or share your own experience with future travellers.
+                      </p>
+                    </div>
+
+                    {hasReviewsUrl ? (
+                      <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
+                        <a
+                          href={safeReviewsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-5 py-2.5 rounded-xl bg-[#202020] hover:bg-[#171717] text-white dark:bg-[#FCFBF8] dark:text-[#202020] dark:hover:bg-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs cursor-pointer active:scale-95"
+                        >
+                          <span>View Reviews</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+
+                        <a
+                          href={safeReviewsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-5 py-2.5 rounded-xl border border-[#DCDCDC] dark:border-[#383838] bg-white dark:bg-[#171717] hover:bg-[#F7F7F6] dark:hover:bg-[#282828] text-[#202020] dark:text-[#FCFBF9] text-xs font-semibold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs cursor-pointer active:scale-95"
+                        >
+                          <Star className="w-3.5 h-3.5 text-[#EFA1AA]" />
+                          <span>Review It</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    ) : (
+                      <span className="text-xs font-medium text-[#66635F] dark:text-[#BDB8B0] px-4 py-2 rounded-xl bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] flex-shrink-0">
+                        Reviews link coming soon
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 

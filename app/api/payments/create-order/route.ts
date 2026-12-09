@@ -4,11 +4,11 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Booking from "@/models/Booking";
 import { verifyCustomerFromHeader, isBookingOwnedByCustomer } from "@/lib/auth/customer";
 import { checkVillaAvailability } from "@/lib/booking/availability";
+import { calculateAdvancePayment, calculateRemainingBalance } from "@/lib/booking/pricing";
 import { getRazorpayInstance, getRazorpayKeyId } from "@/lib/razorpay";
 
 /**
  * Diagnostic & Health Check Endpoint
- * Reports presence of critical environment variables without exposing sensitive values.
  */
 export async function GET() {
   const hasKeyId = Boolean(process.env.RAZORPAY_KEY_ID?.trim());
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { bookingId } = body || {};
+    const { bookingId, paymentOption = "FULL" } = body || {};
 
     if (!bookingId || typeof bookingId !== "string" || !mongoose.Types.ObjectId.isValid(bookingId)) {
       return NextResponse.json(
@@ -86,9 +86,47 @@ export async function POST(request: Request) {
     }
 
     // 5. Validate Booking Lifecycle State
+    if (booking.status === "PENDING_APPROVAL") {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Your booking request is currently pending admin approval. Payments can only be processed after approval.",
+          code: "AWAITING_APPROVAL",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (booking.status === "REJECTED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `This booking request was not approved: ${booking.rejectionReason || "Unavailable"}.`,
+          code: "BOOKING_REJECTED",
+        },
+        { status: 409 }
+      );
+    }
+
     if (booking.status === "CANCELLED") {
       return NextResponse.json(
-        { success: false, error: "Booking is cancelled. Orders cannot be created for cancelled bookings." },
+        {
+          success: false,
+          error: "Booking is cancelled. Orders cannot be created for cancelled bookings.",
+          code: "BOOKING_CANCELLED",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (booking.status === "EXPIRED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Your payment reservation hold has expired. Please submit a new booking request.",
+          code: "HOLD_EXPIRED",
+        },
         { status: 409 }
       );
     }
@@ -102,33 +140,47 @@ export async function POST(request: Request) {
 
     if (booking.paymentStatus === "PAID") {
       return NextResponse.json(
-        { success: false, error: "Booking has already been paid for." },
+        { success: false, error: "Booking has already been fully paid for." },
         { status: 409 }
       );
     }
 
-    // 6. Validate Temporary Hold Expiry
-    if (
-      booking.status === "PENDING" &&
-      booking.paymentHoldExpiresAt &&
-      new Date(booking.paymentHoldExpiresAt).getTime() <= Date.now()
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Your payment hold window has expired. Please select your stay dates and start a new booking.",
-        },
-        { status: 409 }
-      );
+    // 6. Validate Hold Expiry for APPROVED bookings
+    if (booking.status === "APPROVED") {
+      if (
+        booking.paymentHoldExpiresAt &&
+        new Date(booking.paymentHoldExpiresAt).getTime() <= Date.now()
+      ) {
+        booking.status = "EXPIRED";
+        if (!booking.statusHistory) booking.statusHistory = [];
+        booking.statusHistory.push({
+          status: "EXPIRED",
+          changedAt: new Date(),
+          changedBy: "System",
+          reason: "Payment hold window elapsed before checkout completion",
+        });
+        await booking.save();
+
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Your 24-hour reservation hold window has expired. Please submit a new booking request.",
+            code: "HOLD_EXPIRED",
+          },
+          { status: 409 }
+        );
+      }
     }
 
-    // 7. Validate Booking Dates, Villa Active Status, and Availability
+    // 7. Validate Booking Dates and Availability
     const availability = await checkVillaAvailability({
       villaId: booking.villaId.toString(),
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
       guests: booking.guests,
       excludeBookingId: booking._id.toString(),
+      allowPastDatesForAdmin: false,
     });
 
     if (!availability.available) {
@@ -136,23 +188,44 @@ export async function POST(request: Request) {
         {
           success: false,
           error: availability.error || "The selected dates are no longer available.",
-          code: availability.errorCode,
+          code: availability.errorCode || "DATE_UNAVAILABLE",
         },
         { status: 409 }
       );
     }
 
-    // 8. Calculate Payable Amount Using Trusted Server-Side Pricing
-    const trustedTotalAmount = availability.totalAmount;
-    if (booking.totalAmount !== trustedTotalAmount) {
-      console.log(
-        `[Pricing Authority] Updating booking ${booking._id} totalAmount from ${booking.totalAmount} to trusted server price ${trustedTotalAmount}`
+    // 8. Independently Calculate Payable Amount on Server (Never trust client)
+    let amountToPay = 0;
+    let effectivePaymentType: "ADVANCE" | "FULL" | "BALANCE" = "FULL";
+
+    if (booking.status === "CONFIRMED" && booking.paymentStatus === "PARTIALLY_PAID") {
+      // Remaining Balance Payment
+      const remaining = calculateRemainingBalance(
+        booking.totalAmount,
+        booking.amountPaid || 0
       );
-      booking.totalAmount = trustedTotalAmount;
-      await booking.save();
+      if (remaining <= 0) {
+        return NextResponse.json(
+          { success: false, error: "No outstanding balance remaining on this booking." },
+          { status: 409 }
+        );
+      }
+      amountToPay = remaining;
+      effectivePaymentType = "BALANCE";
+    } else {
+      // First Payment (APPROVED status)
+      if (paymentOption === "ADVANCE") {
+        amountToPay = calculateAdvancePayment(booking.totalAmount);
+        effectivePaymentType = "ADVANCE";
+        booking.paymentOptionSelected = "ADVANCE";
+      } else {
+        amountToPay = booking.totalAmount;
+        effectivePaymentType = "FULL";
+        booking.paymentOptionSelected = "FULL";
+      }
     }
 
-    const amountInPaise = Math.round(trustedTotalAmount * 100);
+    const amountInPaise = Math.round(amountToPay * 100);
     if (!Number.isInteger(amountInPaise) || amountInPaise <= 0) {
       return NextResponse.json(
         { success: false, error: "Calculated payment amount is invalid." },
@@ -178,17 +251,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // 10. Idempotency Check: Reuse existing active Razorpay order if present and valid
+    // 10. Idempotency Check: Reuse existing active Razorpay order if present, matching amount, and not paid
     if (booking.razorpayOrderId) {
       try {
         const existingOrder = await razorpay.orders.fetch(booking.razorpayOrderId);
         if (existingOrder) {
           if (existingOrder.status === "paid") {
-            booking.paymentStatus = "PAID";
-            booking.status = "CONFIRMED";
-            await booking.save();
             return NextResponse.json(
-              { success: false, error: "Booking has already been paid for." },
+              {
+                success: false,
+                error: "This order has already been paid for. Please refresh the page.",
+              },
               { status: 409 }
             );
           }
@@ -198,7 +271,9 @@ export async function POST(request: Request) {
             Number(existingOrder.amount) === amountInPaise &&
             existingOrder.currency === "INR"
           ) {
-            console.log(`[Razorpay Order Reused] Order ${existingOrder.id} reused for booking ${booking._id}`);
+            console.log(
+              `[Razorpay Order Reused] Order ${existingOrder.id} (${effectivePaymentType}) for booking ${booking._id}`
+            );
             return NextResponse.json(
               {
                 success: true,
@@ -208,30 +283,38 @@ export async function POST(request: Request) {
                   currency: existingOrder.currency,
                 },
                 keyId,
+                paymentOption: effectivePaymentType,
+                amountToPay,
+                totalAmount: booking.totalAmount,
+                remainingAmount:
+                  effectivePaymentType === "ADVANCE"
+                    ? booking.totalAmount - amountToPay
+                    : 0,
               },
               { status: 200 }
             );
           }
         }
       } catch (orderFetchErr: unknown) {
-        const fetchMsg = orderFetchErr instanceof Error ? orderFetchErr.message : "Fetch order error";
-        console.warn(`Existing Razorpay order '${booking.razorpayOrderId}' could not be reused:`, fetchMsg);
+        const fetchMsg =
+          orderFetchErr instanceof Error ? orderFetchErr.message : "Fetch order error";
+        console.warn(`Existing Razorpay order could not be reused:`, fetchMsg);
       }
     }
 
-    // 11. Create Razorpay Order in INR
-    const receipt = `daranga_${booking._id.toString()}`.slice(0, 40);
+    // 11. Create New Razorpay Order in INR
+    const receipt = `d_${effectivePaymentType.toLowerCase().slice(0, 3)}_${booking._id.toString()}`.slice(
+      0,
+      40
+    );
+
     const notes = {
       bookingId: booking._id.toString(),
       villaId: booking.villaId ? booking.villaId.toString() : "",
       customerId: customerAuth.customer._id ? customerAuth.customer._id.toString() : "",
+      paymentType: effectivePaymentType,
+      amountToPay: String(amountToPay),
     };
-
-    console.log("[Razorpay Order Create Attempt]", {
-      bookingId: booking._id.toString(),
-      amountInPaise,
-      currency: "INR",
-    });
 
     let razorpayOrder;
     try {
@@ -244,10 +327,7 @@ export async function POST(request: Request) {
     } catch (orderCreateErr: unknown) {
       const errObj = orderCreateErr as {
         statusCode?: number;
-        error?: {
-          code?: string;
-          description?: string;
-        };
+        error?: { code?: string; description?: string };
         message?: string;
       };
 
@@ -280,24 +360,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // 12. Store Razorpay Order ID and state on Booking
+    // 12. Store active Razorpay Order ID on Booking
     booking.razorpayOrderId = razorpayOrder.id;
-    if (booking.paymentStatus !== "PAID") {
-      booking.paymentStatus = "UNPAID";
-    }
-    if (booking.status !== "CONFIRMED") {
-      booking.status = "PENDING";
-    }
     await booking.save();
 
     console.log("[Razorpay Order Created]", {
       orderId: razorpayOrder.id,
       bookingId: booking._id.toString(),
-      amount: razorpayOrder.amount,
-      currency: razorpayOrder.currency,
+      paymentType: effectivePaymentType,
+      amountInPaise,
     });
 
-    // 13. Return only public Key ID, order ID, amount, and currency
     return NextResponse.json(
       {
         success: true,
@@ -307,18 +380,20 @@ export async function POST(request: Request) {
           currency: razorpayOrder.currency,
         },
         keyId,
+        paymentOption: effectivePaymentType,
+        amountToPay,
+        totalAmount: booking.totalAmount,
+        remainingAmount:
+          effectivePaymentType === "ADVANCE" ? booking.totalAmount - amountToPay : 0,
       },
       { status: 201 }
     );
   } catch (error: unknown) {
-    const errMessage = error instanceof Error ? error.message : "An unexpected server error occurred.";
+    const errMessage = error instanceof Error ? error.message : "Unexpected server error";
     console.error("Razorpay Create Order API Error:", errMessage);
 
     return NextResponse.json(
-      {
-        success: false,
-        error: "Failed to process payment order creation.",
-      },
+      { success: false, error: "Failed to process payment order creation." },
       { status: 500 }
     );
   }

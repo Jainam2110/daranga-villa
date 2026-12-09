@@ -25,6 +25,16 @@ export async function GET(
         villaId: id,
         $or: [
           { status: { $in: ["CONFIRMED", "COMPLETED"] } },
+          { paymentStatus: { $in: ["PAID", "PARTIALLY_PAID"] } },
+          {
+            status: "APPROVED",
+            paymentStatus: { $ne: "PAID" },
+            $or: [
+              { paymentHoldExpiresAt: { $exists: false } },
+              { paymentHoldExpiresAt: null },
+              { paymentHoldExpiresAt: { $gt: now } },
+            ],
+          },
           {
             status: "PENDING",
             $or: [

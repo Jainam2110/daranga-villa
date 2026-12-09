@@ -9,6 +9,60 @@ let librariesPromise: Promise<{
   Geocoder?: typeof google.maps.Geocoder;
 } | null> | null = null;
 
+let authFailed = false;
+const authFailureListeners = new Set<() => void>();
+
+declare global {
+  interface Window {
+    gm_authFailure?: () => void;
+  }
+}
+
+function ensureAuthFailureHandler() {
+  if (typeof window === "undefined") return;
+  const prevHandler = window.gm_authFailure;
+  if ((prevHandler as { __darangaWrapped?: boolean } | undefined)?.__darangaWrapped) {
+    return;
+  }
+
+  const wrapped = () => {
+    authFailed = true;
+    authFailureListeners.forEach((cb) => {
+      try {
+        cb();
+      } catch {
+        // ignore listener errors
+      }
+    });
+    if (typeof prevHandler === "function") {
+      try {
+        prevHandler();
+      } catch {
+        // ignore previous handler errors
+      }
+    }
+  };
+  (wrapped as { __darangaWrapped?: boolean }).__darangaWrapped = true;
+  window.gm_authFailure = wrapped;
+}
+
+export function hasGoogleMapsAuthFailure(): boolean {
+  return authFailed;
+}
+
+export function onGoogleMapsAuthFailure(callback: () => void): () => void {
+  if (typeof window !== "undefined") {
+    ensureAuthFailureHandler();
+  }
+  authFailureListeners.add(callback);
+  if (authFailed) {
+    callback();
+  }
+  return () => {
+    authFailureListeners.delete(callback);
+  };
+}
+
 /**
  * Returns the configured public Google Maps API Key.
  */
@@ -32,14 +86,12 @@ export async function loadGoogleMapsLibraries() {
     return null;
   }
 
-  const key = getGoogleMapsApiKey();
+  ensureAuthFailureHandler();
+  if (authFailed) {
+    return null;
+  }
 
-  // Temporary safe log requested by audit checklist (No full key logged)
-  console.log("[Google Maps Config Audit]", {
-    keyPresent: Boolean(key && key.trim()),
-    keyLength: key ? key.length : 0,
-    first4Chars: key && key.length >= 4 ? key.substring(0, 4) : "N/A",
-  });
+  const key = getGoogleMapsApiKey();
 
   if (!key) {
     console.warn("Google Maps API key is not configured.");

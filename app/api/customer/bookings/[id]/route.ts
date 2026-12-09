@@ -35,7 +35,10 @@ export async function GET(
     await connectToDatabase();
 
     const booking = await Booking.findById(id)
-      .populate("villaId", "title name slug location images heroImage pricePerNight address city bedrooms bathrooms maxGuests amenities")
+      .populate(
+        "villaId",
+        "title name slug location images heroImage pricePerNight weekendPricePerNight address city bedrooms bathrooms maxGuests amenities"
+      )
       .lean();
 
     if (!booking) {
@@ -55,7 +58,9 @@ export async function GET(
 
     // Auto-link customerId to booking if not linked yet
     if (!booking.customerId && customer._id) {
-      await Booking.updateOne({ _id: booking._id }, { $set: { customerId: customer._id } }).catch(() => {});
+      await Booking.updateOne({ _id: booking._id }, { $set: { customerId: customer._id } }).catch(
+        () => {}
+      );
     }
 
     const checkInISO = booking.checkIn ? new Date(booking.checkIn).toISOString() : "";
@@ -65,15 +70,26 @@ export async function GET(
       ? new Date(booking.paymentHoldExpiresAt).toISOString()
       : undefined;
 
+    const isPaid = booking.paymentStatus === "PAID";
+    const amountPaid =
+      booking.amountPaid !== undefined ? booking.amountPaid : isPaid ? booking.totalAmount : 0;
+    const remainingAmount =
+      booking.remainingAmount !== undefined
+        ? booking.remainingAmount
+        : isPaid
+        ? 0
+        : booking.totalAmount;
+
     return NextResponse.json({
       success: true,
       booking: {
         id: booking._id.toString(),
         _id: booking._id.toString(),
         villa: booking.villaId || null,
-        villaId: typeof booking.villaId === "object" && booking.villaId !== null && "_id" in booking.villaId
-          ? (booking.villaId as { _id: mongoose.Types.ObjectId })._id.toString()
-          : String(booking.villaId),
+        villaId:
+          typeof booking.villaId === "object" && booking.villaId !== null && "_id" in booking.villaId
+            ? (booking.villaId as { _id: mongoose.Types.ObjectId })._id.toString()
+            : String(booking.villaId),
         guestName: booking.guestName,
         guestEmail: booking.guestEmail,
         guestPhone: booking.guestPhone,
@@ -81,6 +97,13 @@ export async function GET(
         checkOut: checkOutISO,
         guests: booking.guests,
         totalAmount: booking.totalAmount,
+        amountPaid,
+        remainingAmount,
+        paymentOptionSelected: booking.paymentOptionSelected || "FULL",
+        nightlyRates: booking.nightlyRates || [],
+        rejectionReason: booking.rejectionReason || "",
+        statusHistory: booking.statusHistory || [],
+        payments: booking.payments || [],
         source: booking.source,
         status: booking.status,
         paymentStatus: booking.paymentStatus,

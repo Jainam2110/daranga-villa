@@ -1,10 +1,13 @@
 import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
-import Villa from "@/models/Villa";
+import Villa, { IVilla } from "@/models/Villa";
 import Booking from "@/models/Booking";
 import BlockedDate from "@/models/BlockedDate";
 import { buildOverlapBookingQuery } from "./overlapQuery";
+import { calculateNightlyPrices, NightlyRateDetail } from "./pricing";
+
 export { buildOverlapBookingQuery };
+
 export interface CheckAvailabilityParams {
   villaId: string;
   checkIn: string | Date;
@@ -23,6 +26,9 @@ export interface AvailabilityResult {
   numberOfNights: number;
   pricePerNight: number;
   totalAmount: number;
+  nightlyRates?: NightlyRateDetail[];
+  baseVillaPrice?: number;
+  weekendPrice?: number;
   conflictingBookingsCount: number;
   conflictingBlockedDatesCount: number;
   error?: string;
@@ -70,6 +76,20 @@ export function getPaymentHoldDurationMinutes(): number {
 }
 
 /**
+ * Retrieve the admin approval hold duration in hours from process.env.APPROVAL_HOLD_HOURS (defaults to 24).
+ */
+export function getApprovalHoldDurationHours(): number {
+  const envVal = process.env.APPROVAL_HOLD_HOURS;
+  if (envVal) {
+    const parsed = parseInt(envVal.trim(), 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return 24;
+}
+
+/**
  * Calculate the server-authoritative payment hold expiry Date.
  */
 export function calculatePaymentHoldExpiry(startDate: Date = new Date()): Date {
@@ -78,7 +98,15 @@ export function calculatePaymentHoldExpiry(startDate: Date = new Date()): Date {
 }
 
 /**
- * Central Server-Side Source of Truth for Villa Booking Availability.
+ * Calculate the server-authoritative approval hold expiry Date (defaults to 24 hours).
+ */
+export function calculateApprovalHoldExpiry(startDate: Date = new Date()): Date {
+  const hours = getApprovalHoldDurationHours();
+  return new Date(startDate.getTime() + hours * 60 * 60 * 1000);
+}
+
+/**
+ * Central Server-Side Source of Truth for Villa Booking Availability & Dynamic Pricing.
  */
 export async function checkVillaAvailability(
   params: CheckAvailabilityParams
@@ -187,7 +215,7 @@ export async function checkVillaAvailability(
 
   // 3. Connect to DB & Find Villa
   await connectToDatabase();
-  const villa = await Villa.findById(villaId).lean();
+  const villa = await Villa.findById(villaId).lean<IVilla>();
 
   if (!villa) {
     return {
@@ -205,6 +233,18 @@ export async function checkVillaAvailability(
     };
   }
 
+  // Calculate dynamic date-wise pricing
+  const pricingResult = await calculateNightlyPrices({
+    villaId,
+    checkIn: checkInDate,
+    checkOut: checkOutDate,
+    existingVilla: villa,
+  });
+
+  const pricePerNight = pricingResult.averageNightlyRate;
+  const totalAmount = pricingResult.totalAmount;
+  const nightlyRates = pricingResult.nightlyRates;
+
   if (villa.status !== "ACTIVE") {
     return {
       available: false,
@@ -213,8 +253,11 @@ export async function checkVillaAvailability(
       checkIn: formatDateISO(checkInDate),
       checkOut: formatDateISO(checkOutDate),
       numberOfNights,
-      pricePerNight: villa.pricePerNight,
-      totalAmount: numberOfNights * villa.pricePerNight,
+      pricePerNight,
+      totalAmount,
+      nightlyRates,
+      baseVillaPrice: villa.pricePerNight,
+      weekendPrice: villa.weekendPricePerNight,
       conflictingBookingsCount: 0,
       conflictingBlockedDatesCount: 0,
       error: `Villa '${villa.name}' is currently INACTIVE and not available for booking.`,
@@ -232,8 +275,11 @@ export async function checkVillaAvailability(
         checkIn: formatDateISO(checkInDate),
         checkOut: formatDateISO(checkOutDate),
         numberOfNights,
-        pricePerNight: villa.pricePerNight,
-        totalAmount: numberOfNights * villa.pricePerNight,
+        pricePerNight,
+        totalAmount,
+        nightlyRates,
+        baseVillaPrice: villa.pricePerNight,
+        weekendPrice: villa.weekendPricePerNight,
         conflictingBookingsCount: 0,
         conflictingBlockedDatesCount: 0,
         error: "Guest count must be at least 1.",
@@ -248,8 +294,11 @@ export async function checkVillaAvailability(
         checkIn: formatDateISO(checkInDate),
         checkOut: formatDateISO(checkOutDate),
         numberOfNights,
-        pricePerNight: villa.pricePerNight,
-        totalAmount: numberOfNights * villa.pricePerNight,
+        pricePerNight,
+        totalAmount,
+        nightlyRates,
+        baseVillaPrice: villa.pricePerNight,
+        weekendPrice: villa.weekendPricePerNight,
         conflictingBookingsCount: 0,
         conflictingBlockedDatesCount: 0,
         error: `Requested guest count (${guests}) exceeds maximum allowed capacity (${villa.maxGuests}) for '${villa.name}'.`,
@@ -258,24 +307,25 @@ export async function checkVillaAvailability(
     }
   }
 
-
-
   // 5. Check Booking Overlaps
-  const overlapBookingQuery = buildOverlapBookingQuery(villaId, checkInDate, checkOutDate, excludeBookingId);
+  const overlapBookingQuery = buildOverlapBookingQuery(
+    villaId,
+    checkInDate,
+    checkOutDate,
+    excludeBookingId
+  );
   const conflictingBookingsCount = await Booking.countDocuments(overlapBookingQuery);
 
   // 6. Check Blocked Dates
   const overlapBlockedDateQuery = {
-    villaId,
+    villaId: new mongoose.Types.ObjectId(villaId),
     startDate: { $lt: checkOutDate },
-    endDate: { $gt: checkInDate },
+    endDate: { $gte: checkInDate },
   };
 
   const conflictingBlockedDatesCount = await BlockedDate.countDocuments(overlapBlockedDateQuery);
 
   const isAvailable = conflictingBookingsCount === 0 && conflictingBlockedDatesCount === 0;
-  const pricePerNight = villa.pricePerNight;
-  const totalAmount = numberOfNights * pricePerNight;
 
   if (!isAvailable) {
     let conflictDetail = "The selected dates overlap with an existing booking or owner block.";
@@ -294,6 +344,9 @@ export async function checkVillaAvailability(
       numberOfNights,
       pricePerNight,
       totalAmount,
+      nightlyRates,
+      baseVillaPrice: villa.pricePerNight,
+      weekendPrice: villa.weekendPricePerNight,
       conflictingBookingsCount,
       conflictingBlockedDatesCount,
       error: conflictDetail,
@@ -310,6 +363,9 @@ export async function checkVillaAvailability(
     numberOfNights,
     pricePerNight,
     totalAmount,
+    nightlyRates,
+    baseVillaPrice: villa.pricePerNight,
+    weekendPrice: villa.weekendPricePerNight,
     conflictingBookingsCount: 0,
     conflictingBlockedDatesCount: 0,
   };

@@ -60,7 +60,7 @@ export async function GET(request: Request) {
     if (!customer) {
       return NextResponse.json(
         { success: false, error: "Customer profile not found." },
-        { status: 444 }
+        { status: 404 }
       );
     }
 
@@ -74,29 +74,45 @@ export async function GET(request: Request) {
     }
 
     const bookings = await Booking.find({ $or: queryConditions })
-      .populate("villaId", "title name slug images heroImage address city")
-      .sort({ checkIn: -1 })
+      .populate("villaId", "title name slug images heroImage address city pricePerNight")
+      .sort({ createdAt: -1 })
       .lean();
 
     return NextResponse.json({
       success: true,
-      bookings: bookings.map((b) => ({
-        id: b._id.toString(),
-        villa: b.villaId || null,
-        guestName: b.guestName,
-        guestEmail: b.guestEmail,
-        guestPhone: b.guestPhone,
-        checkIn: b.checkIn.toISOString(),
-        checkOut: b.checkOut.toISOString(),
-        guests: b.guests,
-        totalAmount: b.totalAmount,
-        status: b.status,
-        paymentStatus: b.paymentStatus,
-        paymentHoldExpiresAt: b.paymentHoldExpiresAt ? b.paymentHoldExpiresAt.toISOString() : undefined,
-        razorpayOrderId: b.razorpayOrderId || undefined,
-        razorpayPaymentId: b.razorpayPaymentId || undefined,
-        createdAt: b.createdAt.toISOString(),
-      })),
+      bookings: bookings.map((b) => {
+        const isPaid = b.paymentStatus === "PAID";
+        const amountPaid = b.amountPaid !== undefined ? b.amountPaid : isPaid ? b.totalAmount : 0;
+        const remainingAmount =
+          b.remainingAmount !== undefined ? b.remainingAmount : isPaid ? 0 : b.totalAmount;
+
+        return {
+          id: b._id.toString(),
+          _id: b._id.toString(),
+          villa: b.villaId || null,
+          guestName: b.guestName,
+          guestEmail: b.guestEmail,
+          guestPhone: b.guestPhone,
+          checkIn: b.checkIn.toISOString(),
+          checkOut: b.checkOut.toISOString(),
+          guests: b.guests,
+          totalAmount: b.totalAmount,
+          amountPaid,
+          remainingAmount,
+          paymentOptionSelected: b.paymentOptionSelected || "FULL",
+          nightlyRates: b.nightlyRates || [],
+          rejectionReason: b.rejectionReason || "",
+          status: b.status,
+          paymentStatus: b.paymentStatus,
+          paymentHoldExpiresAt: b.paymentHoldExpiresAt
+            ? b.paymentHoldExpiresAt.toISOString()
+            : undefined,
+          razorpayOrderId: b.razorpayOrderId || undefined,
+          razorpayPaymentId: b.razorpayPaymentId || undefined,
+          payments: b.payments || [],
+          createdAt: b.createdAt.toISOString(),
+        };
+      }),
     });
   } catch (error: unknown) {
     const errMessage = error instanceof Error ? error.message : "Internal Server Error";
