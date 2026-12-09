@@ -9,9 +9,9 @@ export const PUBLIC_CONTACT_PHONE =
   "+919929822446";
 
 export const SOCIAL_LINKS = {
-  instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://www.instagram.com/darangaboutiuqevillas/",
-  youtube: process.env.NEXT_PUBLIC_YOUTUBE_URL || "https://www.youtube.com/@Abhishekdaranga",
-  facebook: process.env.NEXT_PUBLIC_FACEBOOK_URL || "https://www.facebook.com/people/Alok-Daranga/pfbid026on9Tdd2Pf8kYz4AzgDG7r9K6R59GvsRyViu1fQDuAT5oAMaUzpGhJ7bUy2SFkRcl/",
+  instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://www.instagram.com/darangavillas?avpt=OTFyMmZpa2JyYzBj",
+  youtube: process.env.NEXT_PUBLIC_YOUTUBE_URL || "https://www.youtube.com/@darangavillas",
+  facebook: process.env.NEXT_PUBLIC_FACEBOOK_URL || "https://www.facebook.com/share/1KXbnZdaWU/",
 };
 
 
