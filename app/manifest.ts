@@ -12,12 +12,12 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#202020",
     icons: [
       {
-        src: "/brand/daranga-icon-mark.png",
+        src: "/favicon-192.png",
         sizes: "192x192",
         type: "image/png",
       },
       {
-        src: "/brand/daranga-icon-mark.png",
+        src: "/brand/daranga-logo-square.png",
         sizes: "512x512",
         type: "image/png",
       },

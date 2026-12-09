@@ -73,9 +73,9 @@ export const metadata: Metadata = {
       "Discover private luxury villas in Udaipur for exclusive group getaways, family holidays, and weekend retreats with private pools.",
     images: [
       {
-        url: `${siteUrl}/images/hero/heroimg.webp`,
-        width: 1200,
-        height: 630,
+        url: `${siteUrl}/brand/daranga-logo-full.png`,
+        width: 1024,
+        height: 512,
         alt: "Daranga Villas Luxury Private Villas in Udaipur",
       },
     ],
@@ -85,15 +85,18 @@ export const metadata: Metadata = {
     title: "Daranga Villas | Luxury Private Villas in Udaipur",
     description:
       "Discover private luxury villas in Udaipur for exclusive group getaways, family holidays, and weekend retreats.",
-    images: [`${siteUrl}/images/hero/heroimg.webp`],
+    images: [`${siteUrl}/brand/daranga-logo-full.png`],
   },
-  manifest: "/manifest.json",
+  manifest: "/manifest.webmanifest",
   icons: {
     icon: [
-      { url: "/favicon.png", type: "image/png" },
-      { url: "/brand/daranga-icon-mark.png", type: "image/png" },
+      { url: "/favicon.png", sizes: "48x48", type: "image/png" },
+      { url: "/favicon-96.png", sizes: "96x96", type: "image/png" },
+      { url: "/favicon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/brand/daranga-logo-square.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", type: "image/png" }],
+    shortcut: [{ url: "/favicon.png", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

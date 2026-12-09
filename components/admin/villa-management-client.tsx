@@ -101,6 +101,8 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
 
   // Media Management State
   const [imagesList, setImagesList] = useState<SerializedVillaImage[]>([]);
+  const [selectedImageIndices, setSelectedImageIndices] = useState<number[]>([]);
+  const [bulkDeletingImages, setBulkDeletingImages] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<VillaImageCategory>("EXTERIOR");
   const [uploadLabel, setUploadLabel] = useState("");
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -203,6 +205,7 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
       "Valid Government ID required at check-in",
     ]);
     setImagesList([]);
+    setSelectedImageIndices([]);
     setUploadCategory("EXTERIOR");
     setUploadLabel("");
     setFormError("");
@@ -269,6 +272,7 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
     setAmenitiesList(Array.isArray(villa.amenities) ? [...villa.amenities] : []);
     setHouseRulesList(Array.isArray(villa.houseRules) ? [...villa.houseRules] : []);
     setImagesList(normalizeImages(villa.images));
+    setSelectedImageIndices([]);
     setUploadCategory("EXTERIOR");
     setUploadLabel("");
     setFormError("");
@@ -373,6 +377,7 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
   // Reorder & management helpers
   const moveImage = (fromIndex: number, toIndex: number) => {
     if (toIndex < 0 || toIndex >= imagesList.length) return;
+    setSelectedImageIndices([]);
     setImagesList((prev) => {
       const updated = [...prev];
       const [moved] = updated.splice(fromIndex, 1);
@@ -383,6 +388,7 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
 
   const setPrimaryImage = (index: number) => {
     if (index <= 0 || index >= imagesList.length) return;
+    setSelectedImageIndices([]);
     setImagesList((prev) => {
       const updated = [...prev];
       const [primary] = updated.splice(index, 1);
@@ -400,6 +406,20 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
     setImagesList((prev) =>
       prev.map((img, i) => (i === index ? { ...img, label: newLabel } : img))
     );
+  };
+
+  const toggleImageSelection = (index: number) => {
+    setSelectedImageIndices((prev) =>
+      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index]
+    );
+  };
+
+  const toggleSelectAllImages = () => {
+    if (selectedImageIndices.length === imagesList.length) {
+      setSelectedImageIndices([]);
+    } else {
+      setSelectedImageIndices(imagesList.map((_, idx) => idx));
+    }
   };
 
   const removeImage = async (index: number) => {
@@ -422,7 +442,47 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
       }
     }
 
+    setSelectedImageIndices([]);
     setImagesList((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleBulkRemoveImages = async () => {
+    if (selectedImageIndices.length === 0) return;
+    if (
+      !window.confirm(
+        `Delete ${selectedImageIndices.length} selected photo${selectedImageIndices.length > 1 ? "s" : ""}?`
+      )
+    ) {
+      return;
+    }
+
+    setBulkDeletingImages(true);
+    const indexSet = new Set(selectedImageIndices);
+    const targets = imagesList.filter((_, idx) => indexSet.has(idx));
+
+    try {
+      await Promise.allSettled(
+        targets
+          .filter((t) => Boolean(t.publicId))
+          .map((target) =>
+            fetch("/api/admin/cloudinary/delete", {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                publicId: target.publicId,
+                url: target.url,
+                villaId: editingVilla?._id,
+              }),
+            })
+          )
+      );
+    } catch (err) {
+      console.error("Bulk Cloudinary deletion error:", err);
+    } finally {
+      setImagesList((prev) => prev.filter((_, idx) => !indexSet.has(idx)));
+      setSelectedImageIndices([]);
+      setBulkDeletingImages(false);
+    }
   };
 
   // Amenities helpers
@@ -1196,11 +1256,11 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
               </div>
 
               {/* SECTION 4: CLOUDINARY IMAGES WITH CATEGORIES & LABELS */}
-              <div className="p-4 rounded-xl bg-[#F7F7F6]/60 dark:bg-[#171717]/40 border border-[#E8E8E8] dark:border-[#333333] space-y-4">
-                <div className="flex items-center justify-between border-b border-[#E8E8E8] dark:border-[#333333] pb-2">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-[#F7F7F6]/60 dark:bg-[#171717]/40 border border-[#E8E8E8] dark:border-[#333333] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E8E8E8] dark:border-[#333333] pb-2">
                   <div>
                     <h4 className="font-semibold text-xs uppercase tracking-wider text-[#202020] dark:text-[#FCFBF8] flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-[#EFA1AA]" />
+                      <ImageIcon className="w-3.5 h-3.5 text-[#EFA1AA] flex-shrink-0" />
                       <span>4. Media &amp; Categorized Image Management</span>
                     </h4>
                     <span className="text-[10px] text-[#66635F] dark:text-[#BDB8B0]">
@@ -1210,7 +1270,7 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
                   <button
                     type="button"
                     onClick={() => setShowManualUrlInput(!showManualUrlInput)}
-                    className="text-[11px] font-semibold text-[#202020] dark:text-[#EFA1AA] hover:underline"
+                    className="text-[11px] font-semibold text-[#202020] dark:text-[#EFA1AA] hover:underline self-start sm:self-auto"
                   >
                     {showManualUrlInput ? "Hide URL input" : "+ Add image via URL"}
                   </button>
@@ -1301,122 +1361,192 @@ export function VillaManagementClient({ initialVillas }: VillaManagementClientPr
                   </div>
                 )}
 
-                {/* Compact Media Grid View (No Infinite Scrolling) */}
+                {/* Compact Media Grid View with Mobile Single & Multi-Delete */}
                 {imagesList.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[11px] text-[#66635F] dark:text-[#BDB8B0]">
-                      <span className="font-semibold text-[#202020] dark:text-[#FCFBF8]">
-                        Gallery Portfolio ({imagesList.length} Photos)
-                      </span>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-[#66635F] dark:text-[#BDB8B0]">
+                      <div className="flex items-center justify-between sm:justify-start gap-3">
+                        <span className="font-semibold text-[#202020] dark:text-[#FCFBF8]">
+                          Gallery Portfolio ({imagesList.length} Photos)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={toggleSelectAllImages}
+                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#333333] text-[10px] font-semibold text-[#202020] dark:text-[#FCFBF8] hover:border-[#EFA1AA] cursor-pointer"
+                        >
+                          {selectedImageIndices.length === imagesList.length
+                            ? "Deselect All"
+                            : "Select All Photos"}
+                        </button>
+                      </div>
                       <span className="text-[10px] text-[#66635F] dark:text-[#BDB8B0]">
-                        ★ 1st photo is Primary Cover • Click Star to make cover
+                        ★ 1st photo is Primary Cover • Tap trash icon for single delete or select multiple
                       </span>
                     </div>
 
-                    <div className="max-h-[380px] sm:max-h-[440px] overflow-y-auto p-2 rounded-xl bg-[#F7F7F6]/60 dark:bg-[#171717]/60 border border-[#E8E8E8] dark:border-[#333333]">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
-                        {imagesList.map((img, idx) => (
-                          <div
-                            key={idx}
-                            className={`group relative flex flex-col rounded-xl overflow-hidden border bg-white dark:bg-[#202020] transition-all shadow-xs ${
-                              idx === 0
-                                ? "border-[#202020] dark:border-[#EFA1AA] ring-2 ring-[#202020]/20 dark:ring-[#EFA1AA]/20"
-                                : "border-[#E8E8E8] dark:border-[#333333] hover:border-[#202020] dark:hover:border-[#EFA1AA]"
-                            }`}
+                    {/* Multi-Delete Bulk Action Bar */}
+                    {selectedImageIndices.length > 0 && (
+                      <div className="p-2.5 sm:p-3 rounded-xl bg-[#202020] text-white flex flex-wrap items-center justify-between gap-2 shadow-md">
+                        <span className="text-xs font-semibold text-[#EFA1AA]">
+                          {selectedImageIndices.length} Photo{selectedImageIndices.length > 1 ? "s" : ""} Selected
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedImageIndices([])}
+                            disabled={bulkDeletingImages}
+                            className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold cursor-pointer"
                           >
-                            {/* Thumbnail & Action Overlay */}
-                            <div className="relative aspect-[4/3] w-full bg-black">
-                              <Image src={img.url} alt={`Photo ${idx + 1}`} fill sizes="180px" className="object-cover" />
+                            Clear
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleBulkRemoveImages}
+                            disabled={bulkDeletingImages}
+                            className="px-3 py-1.5 rounded-lg bg-[#C94A4A] hover:bg-[#b03e3e] text-white text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>
+                              {bulkDeletingImages
+                                ? "Deleting..."
+                                : `Delete Selected (${selectedImageIndices.length})`}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
-                              {/* Badges */}
-                              <div className="absolute top-1.5 left-1.5 z-10">
-                                {idx === 0 ? (
-                                  <span className="px-1.5 py-0.5 rounded bg-[#202020] text-[#EFA1AA] text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md">
-                                    <Star className="w-2.5 h-2.5 fill-current" />
-                                    <span>Cover</span>
-                                  </span>
-                                ) : (
-                                  <span className="px-1 py-0.5 rounded bg-black/70 text-white font-mono text-[9px]">
-                                    #{idx + 1}
-                                  </span>
+                    <div className="max-h-[420px] sm:max-h-[460px] overflow-y-auto p-2 rounded-xl bg-[#F7F7F6]/60 dark:bg-[#171717]/60 border border-[#E8E8E8] dark:border-[#333333]">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
+                        {imagesList.map((img, idx) => {
+                          const isPhotoSelected = selectedImageIndices.includes(idx);
+
+                          return (
+                            <div
+                              key={idx}
+                              className={`group relative flex flex-col rounded-xl overflow-hidden border bg-white dark:bg-[#202020] transition-all shadow-xs ${
+                                isPhotoSelected
+                                  ? "border-[#C94A4A] ring-2 ring-[#C94A4A]/40"
+                                  : idx === 0
+                                  ? "border-[#202020] dark:border-[#EFA1AA] ring-2 ring-[#202020]/20 dark:ring-[#EFA1AA]/20"
+                                  : "border-[#E8E8E8] dark:border-[#333333] hover:border-[#202020] dark:hover:border-[#EFA1AA]"
+                              }`}
+                            >
+                              {/* Thumbnail & Top Overlay Badges */}
+                              <div
+                                className="relative aspect-[4/3] w-full bg-black cursor-pointer"
+                                onClick={() => toggleImageSelection(idx)}
+                              >
+                                <Image src={img.url} alt={`Photo ${idx + 1}`} fill sizes="180px" className="object-cover" />
+
+                                {/* Top Left: Selection Checkbox + Cover/Index Badge */}
+                                <div className="absolute top-1.5 left-1.5 z-10 flex items-center gap-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={isPhotoSelected}
+                                    onChange={(e) => {
+                                      e.stopPropagation();
+                                      toggleImageSelection(idx);
+                                    }}
+                                    onClick={(e) => e.stopPropagation()}
+                                    aria-label={`Select photo ${idx + 1}`}
+                                    className="w-4 h-4 rounded accent-[#C94A4A] cursor-pointer shadow-sm"
+                                  />
+                                  {idx === 0 ? (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#202020] text-[#EFA1AA] text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md">
+                                      <Star className="w-2.5 h-2.5 fill-current" />
+                                      <span>Cover</span>
+                                    </span>
+                                  ) : (
+                                    <span className="px-1 py-0.5 rounded bg-black/70 text-white font-mono text-[9px]">
+                                      #{idx + 1}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Top Right: Make Cover Star for non-cover images (always visible on mobile) */}
+                                {idx !== 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPrimaryImage(idx);
+                                    }}
+                                    title="Make this Primary Cover"
+                                    className="absolute top-1.5 right-1.5 z-10 p-1.5 rounded-lg bg-black/65 text-white/90 hover:text-[#EFA1AA] hover:bg-black/90 transition-colors cursor-pointer"
+                                  >
+                                    <Star className="w-3 h-3" />
+                                  </button>
                                 )}
                               </div>
 
-                              {/* Quick Cover Star for non-cover images */}
-                              {idx !== 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setPrimaryImage(idx)}
-                                  title="Make this Primary Cover"
-                                  className="absolute top-1.5 right-1.5 z-10 p-1 rounded bg-black/60 text-white/80 hover:text-[#EFA1AA] hover:bg-black/90 transition-colors opacity-80 sm:opacity-0 group-hover:opacity-100 cursor-pointer"
-                                >
-                                  <Star className="w-3 h-3" />
-                                </button>
-                              )}
-
-                              {/* Hover Action Overlay */}
-                              <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1 p-1 z-20">
+                              {/* Always-Visible Touch-Friendly Action Bar (Preview, Reorder, Single Delete) */}
+                              <div className="grid grid-cols-4 border-y border-[#E8E8E8] dark:border-[#333333] bg-[#F7F7F6] dark:bg-[#171717] divide-x divide-[#E8E8E8] dark:divide-[#333333]">
                                 <button
                                   type="button"
                                   onClick={() => setPreviewImageUrl(img.url)}
                                   title="Enlarge preview"
-                                  className="w-6 h-6 rounded bg-black/80 text-white flex items-center justify-center hover:bg-[#333333] transition-colors cursor-pointer"
+                                  aria-label={`Preview photo ${idx + 1}`}
+                                  className="py-1.5 flex items-center justify-center text-[#202020] dark:text-[#FCFBF8] hover:bg-white dark:hover:bg-[#202020] transition-colors cursor-pointer"
                                 >
-                                  <Eye className="w-3 h-3" />
+                                  <Eye className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   disabled={idx === 0}
                                   onClick={() => moveImage(idx, idx - 1)}
                                   title="Move left"
-                                  className="w-6 h-6 rounded bg-black/80 text-white flex items-center justify-center hover:bg-[#333333] disabled:opacity-20 transition-colors cursor-pointer"
+                                  aria-label={`Move photo ${idx + 1} left`}
+                                  className="py-1.5 flex items-center justify-center text-[#202020] dark:text-[#FCFBF8] hover:bg-white dark:hover:bg-[#202020] disabled:opacity-25 transition-colors cursor-pointer"
                                 >
-                                  <ArrowLeft className="w-3 h-3" />
+                                  <ArrowLeft className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   disabled={idx === imagesList.length - 1}
                                   onClick={() => moveImage(idx, idx + 1)}
                                   title="Move right"
-                                  className="w-6 h-6 rounded bg-black/80 text-white flex items-center justify-center hover:bg-[#333333] disabled:opacity-20 transition-colors cursor-pointer"
+                                  aria-label={`Move photo ${idx + 1} right`}
+                                  className="py-1.5 flex items-center justify-center text-[#202020] dark:text-[#FCFBF8] hover:bg-white dark:hover:bg-[#202020] disabled:opacity-25 transition-colors cursor-pointer"
                                 >
-                                  <ArrowRight className="w-3 h-3" />
+                                  <ArrowRight className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removeImage(idx)}
                                   title="Delete photo"
-                                  className="w-6 h-6 rounded bg-[#C94A4A] text-white flex items-center justify-center hover:bg-[#b03e3e] transition-colors cursor-pointer"
+                                  aria-label={`Delete photo ${idx + 1}`}
+                                  className="py-1.5 flex items-center justify-center bg-[#C94A4A]/10 text-[#C94A4A] hover:bg-[#C94A4A] hover:text-white transition-colors cursor-pointer"
                                 >
-                                  <Trash2 className="w-3 h-3" />
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
-                            </div>
 
-                            {/* Mini Category & Label Inputs */}
-                            <div className="p-1.5 space-y-1 bg-white dark:bg-[#202020] text-[10px]">
-                              <select
-                                value={img.category || "OTHER"}
-                                onChange={(e) => updateImageCategory(idx, e.target.value as VillaImageCategory)}
-                                className="w-full px-1.5 py-0.5 rounded bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] text-[10px] font-semibold text-[#202020] dark:text-[#FCFBF8] focus:border-[#EFA1AA] focus:outline-hidden truncate cursor-pointer"
-                              >
-                                {VILLA_IMAGE_CATEGORIES.map((cat) => (
-                                  <option key={cat.value} value={cat.value}>
-                                    {cat.label}
-                                  </option>
-                                ))}
-                              </select>
+                              {/* Mini Category & Label Inputs */}
+                              <div className="p-1.5 space-y-1 bg-white dark:bg-[#202020] text-[10px]">
+                                <select
+                                  value={img.category || "OTHER"}
+                                  onChange={(e) => updateImageCategory(idx, e.target.value as VillaImageCategory)}
+                                  className="w-full px-1.5 py-1 rounded bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] text-[10px] font-semibold text-[#202020] dark:text-[#FCFBF8] focus:border-[#EFA1AA] focus:outline-hidden truncate cursor-pointer"
+                                >
+                                  {VILLA_IMAGE_CATEGORIES.map((cat) => (
+                                    <option key={cat.value} value={cat.value}>
+                                      {cat.label}
+                                    </option>
+                                  ))}
+                                </select>
 
-                              <input
-                                type="text"
-                                value={img.label || ""}
-                                onChange={(e) => updateImageLabel(idx, e.target.value)}
-                                placeholder="Label (e.g. Pool View)..."
-                                className="w-full px-1.5 py-0.5 rounded bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] text-[10px] text-[#202020] dark:text-[#FCFBF8] focus:border-[#EFA1AA] focus:outline-hidden placeholder:text-[#999999]"
-                              />
+                                <input
+                                  type="text"
+                                  value={img.label || ""}
+                                  onChange={(e) => updateImageLabel(idx, e.target.value)}
+                                  placeholder="Label (e.g. Pool View)..."
+                                  className="w-full px-1.5 py-1 rounded bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#333333] text-[10px] text-[#202020] dark:text-[#FCFBF8] focus:border-[#EFA1AA] focus:outline-hidden placeholder:text-[#999999]"
+                                />
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </div>

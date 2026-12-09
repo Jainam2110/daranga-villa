@@ -50,7 +50,7 @@ export function generateOrganizationSchema() {
     name: "Daranga Villas",
     legalName: "Daranga Villas Private Sanctuary",
     url: siteUrl,
-    logo: `${siteUrl}/brand/daranga-icon-mark.png`,
+    logo: `${siteUrl}/brand/daranga-logo-square.png`,
     description:
       "Exclusive private luxury villa sanctuaries in Udaipur featuring private pool residences, 24/7 butler service, and tailored group getaways.",
     address: {
