@@ -82,6 +82,8 @@ export async function POST(request: Request) {
     let folderPath = "daranga-villa/villas";
     if (category === "hero") {
       folderPath = "daranga-villa/hero";
+    } else if (category === "gallery") {
+      folderPath = "daranga-villa/gallery";
     } else if (villaId) {
       folderPath = `daranga-villa/villas/${villaId.trim()}`;
     }

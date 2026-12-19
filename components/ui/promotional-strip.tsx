@@ -2,45 +2,53 @@
 
 import React from "react";
 import Link from "next/link";
-import { Sparkles, ArrowRight } from "lucide-react";
 
 interface PromotionalStripProps {
-  message?: string;
-  ctaText?: string;
   ctaHref?: string;
   className?: string;
 }
 
+const MARQUEE_ITEMS = [
+  "Best Direct Rates",
+  "Complimentary Artisanal Breakfast",
+  "Private Infinity Pools",
+  "24/7 Dedicated Caretaker",
+  "Scenic Mountain Views",
+  "Bespoke Poolside Dining",
+];
+
 export function PromotionalStrip({
-  message = "Direct Booking Privilege • Complimentary artisanal breakfast & bespoke concierge hospitality with every stay",
-  ctaText = "Explore Villas",
   ctaHref = "/villas",
   className = "",
 }: PromotionalStripProps) {
-  return (
-    <aside
-      aria-label="Promotional Announcement"
-      className={`w-full py-2.5 px-4 text-center text-[#202020] text-xs font-medium tracking-wide flex items-center justify-center gap-2 sm:gap-3 transition-all ${className}`}
-      style={{
-        background: "linear-gradient(90deg, #F6C7CA 0%, #F6D2B8 100%)",
-        color: "#202020",
-      }}
-    >
-      <div className="flex items-center gap-2 flex-wrap justify-center">
-        <Sparkles className="w-3.5 h-3.5 text-[#202020] flex-shrink-0" />
-        <span className="font-sans font-medium text-[11px] sm:text-xs">
-          {message}
+  const renderItems = (prefix: string) =>
+    MARQUEE_ITEMS.map((item, idx) => (
+      <span
+        key={`${prefix}-${idx}`}
+        className="inline-flex items-center gap-6 sm:gap-8 pr-6 sm:pr-8 whitespace-nowrap"
+      >
+        <span className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.2em] text-[#FCFBF9]">
+          {item}
         </span>
-        {ctaText && (
-          <Link
-            href={ctaHref}
-            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-[10px] sm:text-[11px] underline hover:opacity-80 transition-opacity ml-1"
-          >
-            <span>{ctaText}</span>
-            <ArrowRight className="w-3 h-3" />
-          </Link>
-        )}
+        <span
+          aria-hidden="true"
+          className="w-1.5 h-1.5 rounded-full bg-[#EFA1AA] flex-shrink-0"
+        />
+      </span>
+    ));
+
+  return (
+    <Link
+      href={ctaHref}
+      aria-label="Direct Booking Privileges — Explore Villas"
+      className={`block w-full overflow-hidden py-3 sm:py-3.5 bg-[#202020] dark:bg-[#121212] border-y border-[#383838]/70 select-none ${className}`}
+    >
+      <div className="animate-marquee">
+        <div className="flex items-center">{renderItems("a")}</div>
+        <div className="flex items-center" aria-hidden="true">
+          {renderItems("b")}
+        </div>
       </div>
-    </aside>
+    </Link>
   );
 }

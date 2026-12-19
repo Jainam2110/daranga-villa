@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Users, Bed, Bath, MapPin, ArrowRight } from "lucide-react";
+import { Users, Bed, Bath, MapPin, ArrowRight } from "lucide-react";
 import { Villa } from "@/types/villa";
 import { getAllVillaImageUrls } from "@/lib/utils/image";
 import { getVillaAddress } from "@/lib/utils/villa-location";
@@ -31,12 +31,6 @@ export function VillaCard({ villa, onViewClick }: VillaCardProps) {
     e?.preventDefault();
     e?.stopPropagation();
     setCurrentIdx((prev) => (prev < images.length - 1 ? prev + 1 : 0));
-  };
-
-  const handleDotClick = (e: React.MouseEvent, idx: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setCurrentIdx(idx);
   };
 
   // Smooth auto-slide effect (4s duration, pauses on hover or touch)
@@ -132,53 +126,13 @@ export function VillaCard({ villa, onViewClick }: VillaCardProps) {
           </span>
         </div>
 
-        {/* Multi-Image Controls & Indicators (Only when > 1 image) */}
+        {/* Image Counter Badge (Only when > 1 image) */}
         {images.length > 1 && (
-          <>
-            {/* Image Counter Badge (Top Right - Desktop only) */}
-            <div className="hidden sm:block absolute top-3 sm:top-4 right-3 sm:right-4 z-20 pointer-events-none">
-              <span className="px-2.5 py-1 bg-black/60 backdrop-blur-md text-white text-[10px] font-mono tracking-wider font-medium rounded-full border border-white/10 shadow-xs">
-                {currentIdx + 1}/{images.length}
-              </span>
-            </div>
-
-            {/* Previous Arrow Button */}
-            <button
-              type="button"
-              onClick={handlePrev}
-              aria-label="Previous photo"
-              className="hidden sm:flex absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/60 hover:bg-[#202020] text-white border border-white/20 items-center justify-center transition-all duration-200 shadow-md opacity-0 group-hover/img:opacity-100 hover:scale-105 active:scale-95 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            {/* Next Arrow Button */}
-            <button
-              type="button"
-              onClick={handleNext}
-              aria-label="Next photo"
-              className="hidden sm:flex absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/60 hover:bg-[#202020] text-white border border-white/20 items-center justify-center transition-all duration-200 shadow-md opacity-0 group-hover/img:opacity-100 hover:scale-105 active:scale-95 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-
-            {/* Pagination Dots at Bottom Center */}
-            <div className="absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/40 backdrop-blur-xs border border-white/10">
-              {images.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={(e) => handleDotClick(e, idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  className={`transition-all duration-300 rounded-full cursor-pointer ${
-                    idx === currentIdx
-                      ? "w-4 sm:w-5 h-1.5 bg-white"
-                      : "w-1.5 h-1.5 bg-white/50 hover:bg-white"
-                  }`}
-                />
-              ))}
-            </div>
-          </>
+          <div className="hidden sm:block absolute top-3 sm:top-4 right-3 sm:right-4 z-20 pointer-events-none">
+            <span className="px-2.5 py-1 bg-black/60 backdrop-blur-md text-white text-[10px] font-sans tabular-nums tracking-wider font-medium rounded-full border border-white/10 shadow-xs">
+              {currentIdx + 1}/{images.length}
+            </span>
+          </div>
         )}
       </div>
 

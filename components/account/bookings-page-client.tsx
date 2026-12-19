@@ -4,15 +4,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { DarangaLogo } from "@/components/brand/daranga-logo";
+import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { useCustomerAuth } from "@/components/providers/customer-auth-provider";
-import {
-  Calendar,
-  ChevronRight,
-  MessageCircle,
-  Users,
-} from "lucide-react";
+import { Calendar, ArrowRight, Users, MapPin } from "lucide-react";
 
 interface BookingItem {
   id: string;
@@ -26,7 +21,7 @@ interface BookingItem {
     heroImage?: string;
     address?: string;
     city?: string;
-    location?: string;
+    location?: string | { address?: string; city?: string };
   } | null;
   guestName: string;
   guestEmail: string;
@@ -46,6 +41,13 @@ interface BookingItem {
 }
 
 type StayFilterTab = "ALL" | "UPCOMING" | "PAST" | "CANCELLED";
+
+const TAB_LABELS: Record<StayFilterTab, string> = {
+  ALL: "All",
+  UPCOMING: "Upcoming",
+  PAST: "Past",
+  CANCELLED: "Closed",
+};
 
 export function BookingsPageClient() {
   const router = useRouter();
@@ -92,9 +94,9 @@ export function BookingsPageClient() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FCFBF9] dark:bg-[#171717]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-[#202020] dark:border-[#EFA1AA] border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs uppercase tracking-[0.2em] text-[#555555] dark:text-[#BDBDBD]">
-            Loading Your Reservations...
+          <div className="w-7 h-7 border-2 border-[#202020] dark:border-[#EFA1AA] border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs tracking-wider text-[#66635F] dark:text-[#BDBDBD]">
+            Loading your bookings...
           </span>
         </div>
       </div>
@@ -103,371 +105,362 @@ export function BookingsPageClient() {
 
   const todayStr = new Date().toISOString().split("T")[0];
 
-  const upcomingBookings = bookings.filter(
-    (b) =>
-      b.status !== "CANCELLED" &&
-      b.status !== "REJECTED" &&
-      b.status !== "EXPIRED" &&
-      b.checkOut.split("T")[0] >= todayStr
-  );
-  const pastBookings = bookings.filter(
-    (b) =>
-      b.status !== "CANCELLED" &&
-      b.status !== "REJECTED" &&
-      b.checkOut.split("T")[0] < todayStr
-  );
+  const isClosedStatus = (b: BookingItem) => {
+    const holdExpiresMs = b.paymentHoldExpiresAt
+      ? new Date(b.paymentHoldExpiresAt).getTime()
+      : 0;
+    const expired =
+      Boolean(
+        (b.status === "APPROVED" || b.status === "PENDING") &&
+          b.paymentHoldExpiresAt &&
+          holdExpiresMs <= nowMs
+      ) || b.status === "EXPIRED";
+    return (
+      b.status === "CANCELLED" || b.status === "REJECTED" || expired
+    );
+  };
 
-  const totalNightsHosted = bookings
-    .filter(
-      (b) =>
-        b.status === "CONFIRMED" ||
-        b.paymentStatus === "PAID" ||
-        b.paymentStatus === "PARTIALLY_PAID"
-    )
-    .reduce((acc, b) => {
-      const d1 = new Date(b.checkIn).getTime();
-      const d2 = new Date(b.checkOut).getTime();
-      const nights = Math.max(1, Math.round((d2 - d1) / (1000 * 60 * 60 * 24)));
-      return acc + nights;
-    }, 0);
+  const upcomingCount = bookings.filter(
+    (b) => !isClosedStatus(b) && b.checkOut.split("T")[0] >= todayStr
+  ).length;
+  const pastCount = bookings.filter(
+    (b) => !isClosedStatus(b) && b.checkOut.split("T")[0] < todayStr
+  ).length;
+  const closedCount = bookings.filter(isClosedStatus).length;
 
   const filteredBookings = bookings.filter((b) => {
     if (stayFilter === "ALL") return true;
-    if (stayFilter === "CANCELLED") return b.status === "CANCELLED" || b.status === "REJECTED";
+    if (stayFilter === "CANCELLED") return isClosedStatus(b);
     if (stayFilter === "UPCOMING") {
-      return (
-        b.status !== "CANCELLED" &&
-        b.status !== "REJECTED" &&
-        b.checkOut.split("T")[0] >= todayStr
-      );
+      return !isClosedStatus(b) && b.checkOut.split("T")[0] >= todayStr;
     }
     if (stayFilter === "PAST") {
-      return (
-        b.status !== "CANCELLED" &&
-        b.status !== "REJECTED" &&
-        b.checkOut.split("T")[0] < todayStr
-      );
+      return !isClosedStatus(b) && b.checkOut.split("T")[0] < todayStr;
     }
     return true;
   });
 
+  const tabCounts: Record<StayFilterTab, number> = {
+    ALL: bookings.length,
+    UPCOMING: upcomingCount,
+    PAST: pastCount,
+    CANCELLED: closedCount,
+  };
+
   return (
-    <div className="min-h-screen bg-[#FCFBF9] dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF8] flex flex-col justify-between">
-      
-      {/* Top Brand & Navigation Header */}
-      <header className="w-full border-b border-[#E8E8E8] dark:border-[#383838] bg-white/90 dark:bg-[#202020]/90 backdrop-blur-md py-3.5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-          <DarangaLogo variant="horizontal" size="sm" asLink={true} />
-          
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="text-xs uppercase tracking-[0.18em] font-medium text-[#555555] dark:text-[#BDBDBD] hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-colors hidden sm:inline"
-            >
-              ← Home
-            </Link>
+    <div className="min-h-screen bg-[#FCFBF9] dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF8] flex flex-col justify-between transition-colors duration-200">
+      <Navbar transparentOnTop={false} />
+
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-20">
+        {/* Clean Sober Editorial Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E8E8E8] dark:border-[#383838]">
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C89D7C] dark:text-[#EFA1AA] block">
+              YOUR RESERVATIONS
+            </span>
+            <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-[#202020] dark:text-[#FCFBF9]">
+              My Bookings
+            </h1>
+            <p className="text-xs sm:text-sm text-[#66635F] dark:text-[#BDBDBD]">
+              Track approval requests, payment status, and upcoming stays.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 self-start sm:self-end">
             <Link
               href="/account"
-              className="text-xs uppercase tracking-[0.18em] font-medium text-[#555555] dark:text-[#BDBDBD] hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-colors"
+              className="px-4 py-2 rounded-full border border-[#DCDCDC] dark:border-[#383838] bg-white dark:bg-[#202020] hover:border-[#202020] dark:hover:border-white text-xs font-medium text-[#202020] dark:text-[#FCFBF9] transition-colors"
             >
               Profile
             </Link>
             <Link
               href="/villas"
-              className="px-3.5 py-1.5 rounded-xl bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] text-[11px] font-semibold uppercase tracking-wider transition-all shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#202020] dark:bg-[#FCFBF9] text-white dark:text-[#202020] hover:opacity-90 text-xs font-semibold transition-all"
             >
-              Explore Villas
+              <span>Browse Villas</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
-      </header>
 
-      <main className="flex-1 max-w-5xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-16 sm:pb-20">
-        
-        {/* ================= 1. BOOKINGS HEADER & SUMMARY BANNER ================= */}
-        <div className="relative rounded-2xl sm:rounded-3xl bg-[#202020] text-white p-5 sm:p-8 border border-[#383838] shadow-xl overflow-hidden mb-6 sm:mb-8">
-          <div className="absolute top-0 right-0 w-72 h-72 bg-[#EFA1AA]/10 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16" />
-          
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#EFA1AA]/20 border border-[#EFA1AA]/40 text-[#EFA1AA] text-[9px] sm:text-[10px] font-bold tracking-widest uppercase inline-block mb-2">
-                Sanctuary Itineraries
-              </span>
-              <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-normal text-white">
-                My Stays &amp; Bookings
-              </h1>
-              <p className="text-xs sm:text-sm text-[#DCDCDC] font-light mt-1 max-w-lg">
-                View upcoming retreats, check-in schedules, active reservation holds, and past visits at Daranga Villa.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2.5 flex-shrink-0">
-              <a
-                href="https://wa.me/919876543210?text=Hello%20Concierge,%20I%20need%20assistance%20with%20my%20stay%20reservation."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[11px] sm:text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5"
-              >
-                <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-                <span>Concierge Desk</span>
-              </a>
-
-              <Link
-                href="/villas"
-                className="px-4 py-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#F7F7F6] text-[#202020] text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all shadow-md"
-              >
-                Explore Villas
-              </Link>
-            </div>
-          </div>
-
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-4 mt-6 pt-5 border-t border-white/10 text-center">
-            <div className="p-2.5 sm:p-3 rounded-xl bg-white/5 border border-white/5">
-              <span className="text-[9px] sm:text-[10px] text-[#DCDCDC] uppercase tracking-wider block">Upcoming Stays</span>
-              <span className="font-serif text-lg sm:text-2xl text-[#EFA1AA] font-semibold mt-0.5 block">
-                {upcomingBookings.length}
-              </span>
-            </div>
-
-            <div className="p-2.5 sm:p-3 rounded-xl bg-white/5 border border-white/5">
-              <span className="text-[9px] sm:text-[10px] text-[#DCDCDC] uppercase tracking-wider block">Past Visits</span>
-              <span className="font-serif text-lg sm:text-2xl text-white font-semibold mt-0.5 block">
-                {pastBookings.length}
-              </span>
-            </div>
-
-            <div className="p-2.5 sm:p-3 rounded-xl bg-white/5 border border-white/5">
-              <span className="text-[9px] sm:text-[10px] text-[#DCDCDC] uppercase tracking-wider block">Nights Hosted</span>
-              <span className="font-serif text-lg sm:text-2xl text-[#EFA1AA] font-semibold mt-0.5 block">
-                {totalNightsHosted}
-              </span>
-            </div>
+        {/* Clean Filter Tabs */}
+        <div className="flex items-center justify-between gap-4 py-5 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-2">
+            {(["ALL", "UPCOMING", "PAST", "CANCELLED"] as StayFilterTab[]).map(
+              (tab) => {
+                const isActive = stayFilter === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setStayFilter(tab)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all cursor-pointer border ${
+                      isActive
+                        ? "bg-[#202020] dark:bg-[#FCFBF9] text-white dark:text-[#202020] border-[#202020] dark:border-[#FCFBF9]"
+                        : "bg-white dark:bg-[#202020] text-[#555555] dark:text-[#BDBDBD] border-[#E8E8E8] dark:border-[#383838] hover:border-[#202020] dark:hover:border-white"
+                    }`}
+                  >
+                    <span>{TAB_LABELS[tab]}</span>
+                    <span
+                      className={`text-[10px] tabular-nums ${
+                        isActive
+                          ? "text-white/75 dark:text-[#202020]/70"
+                          : "text-[#888888]"
+                      }`}
+                    >
+                      {tabCounts[tab]}
+                    </span>
+                  </button>
+                );
+              }
+            )}
           </div>
         </div>
 
-        {/* ================= 2. SUB-FILTERS & BOOKING LIST ================= */}
-        <div className="p-4 sm:p-7 rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-sm space-y-5">
-          
-          {/* Sub-Filters Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 pb-4 border-b border-[#E8E8E8] dark:border-[#383838]">
-            <div>
-              <h2 className="font-serif text-lg sm:text-xl font-medium text-[#202020] dark:text-[#FCFBF8]">
-                Reservation History
+        {/* Bookings List */}
+        {loadingBookings ? (
+          <div className="py-16 text-center space-y-3 rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838]">
+            <div className="w-7 h-7 border-2 border-[#202020] dark:border-[#EFA1AA] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs text-[#66635F] dark:text-[#BDBDBD]">
+              Loading your bookings...
+            </p>
+          </div>
+        ) : filteredBookings.length === 0 ? (
+          <div className="py-14 px-6 text-center rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] space-y-4">
+            <div className="w-12 h-12 rounded-full bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] flex items-center justify-center mx-auto text-[#777777]">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="font-serif text-xl font-normal text-[#202020] dark:text-[#FCFBF8]">
+                No {TAB_LABELS[stayFilter].toLowerCase()} bookings yet
               </h2>
-              <p className="text-xs text-[#555555] dark:text-[#BDBDBD] font-light">
-                Showing {filteredBookings.length} {stayFilter === "ALL" ? "total" : stayFilter.toLowerCase()} reservation{filteredBookings.length === 1 ? "" : "s"}
+              <p className="text-xs sm:text-sm text-[#66635F] dark:text-[#BDBDBD] max-w-sm mx-auto">
+                {stayFilter === "ALL"
+                  ? "Explore our Udaipur villas to submit your first stay request."
+                  : `You don't have any ${TAB_LABELS[stayFilter].toLowerCase()} reservations right now.`}
               </p>
             </div>
-
-            {/* Filter Pills */}
-            <div className="flex items-center gap-1 bg-[#F7F7F6] dark:bg-[#171717] p-1 rounded-xl border border-[#E8E8E8] dark:border-[#383838] overflow-x-auto scrollbar-none">
-              {(["ALL", "UPCOMING", "PAST", "CANCELLED"] as StayFilterTab[]).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setStayFilter(tab)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
-                    stayFilter === tab
-                      ? "bg-white dark:bg-[#202020] text-[#202020] dark:text-[#FCFBF8] shadow-xs"
-                      : "text-[#555555] dark:text-[#BDBDBD] hover:text-[#202020] dark:hover:text-[#FCFBF8]"
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
+            <Link
+              href="/villas"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#202020] dark:bg-[#FCFBF9] text-white dark:text-[#202020] text-xs font-semibold transition-all hover:opacity-90"
+            >
+              <span>Explore Villas</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
+        ) : (
+          <div className="space-y-3.5 sm:space-y-4">
+            {filteredBookings.map((booking) => {
+              const checkInDateObj = new Date(booking.checkIn);
+              const checkOutDateObj = new Date(booking.checkOut);
 
-          {/* Bookings List */}
-          {loadingBookings ? (
-            <div className="py-16 text-center space-y-3">
-              <div className="w-8 h-8 border-2 border-[#202020] dark:border-[#EFA1AA] border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs text-[#555555] dark:text-[#BDBDBD]">Loading your reservations...</p>
-            </div>
-          ) : filteredBookings.length === 0 ? (
-            <div className="py-12 sm:py-16 px-4 text-center border-2 border-dashed border-[#E8E8E8] dark:border-[#383838] rounded-2xl space-y-4">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#F7F7F6] dark:bg-[#171717] flex items-center justify-center mx-auto text-[#777777] dark:text-[#999999]">
-                <Calendar className="w-6 h-6 sm:w-7 sm:h-7" />
-              </div>
-              <div>
-                <h3 className="font-serif text-lg sm:text-xl font-light text-[#202020] dark:text-[#FCFBF8]">
-                  No {stayFilter.toLowerCase()} reservations registered
-                </h3>
-                <p className="text-xs text-[#555555] dark:text-[#BDBDBD] mt-1 max-w-sm mx-auto font-light leading-relaxed">
-                  {stayFilter === "ALL"
-                    ? "Begin your journey at Daranga Villa by exploring our private sanctuary residences."
-                    : `You currently have no ${stayFilter.toLowerCase()} reservations on record.`}
-                </p>
-              </div>
-              <Link
-                href="/villas"
-                className="inline-block px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] text-xs uppercase tracking-[0.16em] font-semibold transition-all shadow-md"
-              >
-                Explore Villa Sanctuaries
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {filteredBookings.map((booking) => {
-                const checkInDateObj = new Date(booking.checkIn);
-                const checkOutDateObj = new Date(booking.checkOut);
+              const checkInDate = checkInDateObj.toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              });
+              const checkOutDate = checkOutDateObj.toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              });
 
-                const checkInDate = checkInDateObj.toLocaleDateString("en-GB", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                });
-                const checkOutDate = checkOutDateObj.toLocaleDateString("en-GB", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                });
+              const diffTime = Math.max(
+                0,
+                checkOutDateObj.getTime() - checkInDateObj.getTime()
+              );
+              const nights = Math.max(
+                1,
+                Math.round(diffTime / (1000 * 60 * 60 * 24))
+              );
 
-                const diffTime = Math.max(0, checkOutDateObj.getTime() - checkInDateObj.getTime());
-                const nights = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)));
+              const isPaidAndConfirmed =
+                booking.paymentStatus === "PAID" &&
+                booking.status === "CONFIRMED";
+              const isPartiallyPaid =
+                booking.paymentStatus === "PARTIALLY_PAID" &&
+                booking.status === "CONFIRMED";
+              const isPendingApproval = booking.status === "PENDING_APPROVAL";
+              const isApproved = booking.status === "APPROVED";
+              const isRejected = booking.status === "REJECTED";
+              const isCancelled = booking.status === "CANCELLED";
 
-                const isPaidAndConfirmed =
-                  booking.paymentStatus === "PAID" && booking.status === "CONFIRMED";
-                const isPartiallyPaid =
-                  booking.paymentStatus === "PARTIALLY_PAID" && booking.status === "CONFIRMED";
-                const isPendingApproval = booking.status === "PENDING_APPROVAL";
-                const isApproved = booking.status === "APPROVED";
-                const isRejected = booking.status === "REJECTED";
-                const isCancelled = booking.status === "CANCELLED";
-
-                const holdExpiresMs = booking.paymentHoldExpiresAt
-                  ? new Date(booking.paymentHoldExpiresAt).getTime()
-                  : 0;
-                const isHoldExpired = Boolean(
-                  (booking.status === "APPROVED" || booking.status === "PENDING") &&
+              const holdExpiresMs = booking.paymentHoldExpiresAt
+                ? new Date(booking.paymentHoldExpiresAt).getTime()
+                : 0;
+              const isHoldExpired =
+                Boolean(
+                  (booking.status === "APPROVED" ||
+                    booking.status === "PENDING") &&
                     booking.paymentHoldExpiresAt &&
                     holdExpiresMs <= nowMs
                 ) || booking.status === "EXPIRED";
 
-                const villaName = booking.villa?.title || booking.villa?.name || "Luxury Villa Residence";
-                const bookingRef = `#${booking.id.slice(-8).toUpperCase()}`;
+              const villaName =
+                booking.villa?.title ||
+                booking.villa?.name ||
+                "Daranga Villa Residence";
+              const bookingRef = `#${booking.id.slice(-8).toUpperCase()}`;
 
-                const thumbnailImage =
-                  booking.villa?.heroImage ||
-                  (Array.isArray(booking.villa?.images) && booking.villa.images.length > 0
-                    ? typeof booking.villa.images[0] === "string"
-                      ? booking.villa.images[0]
-                      : (booking.villa.images[0] as { url?: string })?.url || ""
-                    : "") ||
-                  "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=600&q=80";
+              const rawLoc = booking.villa?.location;
+              const villaLocation =
+                booking.villa?.city ||
+                (typeof rawLoc === "string"
+                  ? rawLoc
+                  : rawLoc && typeof rawLoc === "object"
+                  ? rawLoc.city || rawLoc.address || ""
+                  : "") ||
+                "Udaipur";
 
-                return (
-                  <Link
-                    key={booking.id}
-                    href={`/account/bookings/${booking.id}`}
-                    className="p-4 sm:p-5 rounded-2xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all hover:border-[#202020] dark:hover:border-[#E8E8E8] hover:shadow-md group block"
-                  >
-                    <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1 w-full sm:w-auto">
-                      {/* Thumbnail */}
-                      <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#202020] flex-shrink-0">
+              const thumbnailImage =
+                booking.villa?.heroImage ||
+                (Array.isArray(booking.villa?.images) &&
+                booking.villa.images.length > 0
+                  ? typeof booking.villa.images[0] === "string"
+                    ? booking.villa.images[0]
+                    : (booking.villa.images[0] as { url?: string })?.url || ""
+                  : "") ||
+                "/images/hero/heroimg.webp";
+
+              let statusText = booking.status;
+              let statusClasses =
+                "bg-[#F7F7F6] text-[#555555] border-[#E8E8E8] dark:bg-[#171717] dark:text-[#BDBDBD] dark:border-[#383838]";
+
+              if (isPaidAndConfirmed) {
+                statusText = "Confirmed • Paid";
+                statusClasses =
+                  "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/25";
+              } else if (isPartiallyPaid) {
+                statusText = "Confirmed • 50% Advance";
+                statusClasses =
+                  "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/25";
+              } else if (isApproved && !isHoldExpired) {
+                statusText = "Approved • Pay Now";
+                statusClasses =
+                  "bg-[#D9822B]/10 text-[#B86919] dark:text-[#F6D2B8] border-[#D9822B]/25";
+              } else if (isPendingApproval) {
+                statusText = "Awaiting Approval";
+                statusClasses =
+                  "bg-[#D9822B]/10 text-[#B86919] dark:text-[#F6D2B8] border-[#D9822B]/25";
+              } else if (isRejected) {
+                statusText = "Declined";
+                statusClasses =
+                  "bg-[#C94A4A]/10 text-[#C94A4A] border-[#C94A4A]/25";
+              } else if (isCancelled) {
+                statusText = "Cancelled";
+                statusClasses =
+                  "bg-[#C94A4A]/10 text-[#C94A4A] border-[#C94A4A]/25";
+              } else if (isHoldExpired) {
+                statusText = "Expired";
+                statusClasses =
+                  "bg-[#999999]/10 text-[#777777] border-[#DCDCDC] dark:border-[#383838]";
+              }
+
+              return (
+                <Link
+                  key={booking.id}
+                  href={`/account/bookings/${booking.id}`}
+                  className="group block rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] hover:border-[#202020]/40 dark:hover:border-white/30 shadow-2xs hover:shadow-md transition-all p-4 sm:p-5"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
+                    {/* Left: Thumbnail + Reservation Info */}
+                    <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+                      <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#EAE6E1] dark:bg-[#171717] flex-shrink-0">
                         <Image
                           src={thumbnailImage}
                           alt={villaName}
                           fill
-                          sizes="100px"
-                          className="object-cover group-hover:scale-105 transition-transform duration-500"
+                          sizes="96px"
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       </div>
 
-                      <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-serif text-base sm:text-lg font-medium text-[#202020] dark:text-[#FCFBF8] group-hover:text-[#202020] transition-colors truncate">
-                            {villaName}
-                          </span>
-
-                          {/* Status Badge */}
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold tracking-wider uppercase border ${
-                              isPaidAndConfirmed
-                                ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
-                                : isPartiallyPaid
-                                ? "bg-[#3F7658]/10 text-[#3F7658] border-[#3F7658]/30"
-                                : isApproved
-                                ? "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30 animate-pulse"
-                                : isPendingApproval
-                                ? "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
-                                : isRejected || isCancelled
-                                ? "bg-[#C94A4A]/10 text-[#C94A4A] border-[#C94A4A]/30"
-                                : isHoldExpired
-                                ? "bg-[#999999]/10 text-[#777777] border-[#DCDCDC]"
-                                : "bg-[#D9822B]/10 text-[#D9822B] border-[#D9822B]/30"
-                            }`}
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusClasses}`}
                           >
-                            {isPaidAndConfirmed
-                              ? "CONFIRMED • PAID"
-                              : isPartiallyPaid
-                              ? "CONFIRMED • 50% ADVANCE"
-                              : isApproved
-                              ? "APPROVED • PAY NOW"
-                              : isPendingApproval
-                              ? "AWAITING APPROVAL"
-                              : isRejected
-                              ? "DECLINED"
-                              : isCancelled
-                              ? "CANCELLED"
-                              : isHoldExpired
-                              ? "EXPIRED"
-                              : booking.status}
+                            {statusText}
                           </span>
-                        </div>
-
-                        <div className="text-[11px] sm:text-xs text-[#555555] dark:text-[#999999] flex flex-wrap items-center gap-x-3 gap-y-1 font-light">
-                          <span className="font-mono font-bold text-[#202020] dark:text-[#FCFBF8]">
+                          <span className="text-[11px] font-medium text-[#777777] dark:text-[#999999] tabular-nums">
                             {bookingRef}
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5 text-[#777777]" />
-                            <span>{checkInDate} &rarr; {checkOutDate} ({nights}n)</span>
+                        </div>
+
+                        <h2 className="font-serif text-lg sm:text-xl font-normal text-[#202020] dark:text-[#FCFBF8] truncate">
+                          {villaName}
+                        </h2>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#66635F] dark:text-[#BDBDBD]">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Calendar className="w-3.5 h-3.5 text-[#C89D7C] dark:text-[#EFA1AA]" />
+                            <span>
+                              {checkInDate} – {checkOutDate} ({nights}n)
+                            </span>
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-[#777777]" />
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Users className="w-3.5 h-3.5 text-[#C89D7C] dark:text-[#EFA1AA]" />
                             <span>{booking.guests} Guests</span>
                           </span>
+                          <span className="hidden md:inline-flex items-center gap-1 truncate">
+                            <MapPin className="w-3.5 h-3.5 text-[#C89D7C] dark:text-[#EFA1AA]" />
+                            <span className="truncate">{villaLocation}</span>
+                          </span>
                         </div>
+
+                        {isRejected && booking.rejectionReason && (
+                          <p className="text-[11px] text-[#C94A4A] line-clamp-1 pt-0.5">
+                            Reason: {booking.rejectionReason}
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    {/* Right Total & Arrow */}
-                    <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 border-[#E8E8E8] dark:border-[#383838]">
-                      <div className="text-left md:text-right">
-                        <span className="block text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999]">
-                          {isPartiallyPaid ? "Paid / Remaining" : "Total Price"}
+                    {/* Right: Payment Summary & Clean Action */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E8E8E8] dark:border-[#383838] flex-shrink-0">
+                      <div className="sm:text-right">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#777777] font-medium">
+                          {isPartiallyPaid ? "Paid / Balance Due" : "Total"}
                         </span>
-                        <div className="font-serif text-lg sm:text-xl font-bold text-[#202020] dark:text-[#FCFBF8]">
+                        <div className="font-serif text-xl sm:text-2xl text-[#202020] dark:text-[#FCFBF8] tabular-nums leading-tight">
                           {isPartiallyPaid ? (
                             <span>
-                              ₹{booking.amountPaid?.toLocaleString("en-IN")}{" "}
-                              <span className="text-xs text-[#D9822B] font-sans font-normal">
-                                (Due: ₹{booking.remainingAmount?.toLocaleString("en-IN")})
+                              ₹{booking.amountPaid?.toLocaleString("en-IN")}
+                              <span className="block sm:inline text-xs font-sans text-[#B86919] dark:text-[#F6D2B8] sm:ml-1.5">
+                                (Due ₹{booking.remainingAmount?.toLocaleString("en-IN")})
                               </span>
                             </span>
                           ) : (
                             `₹${booking.totalAmount?.toLocaleString("en-IN")}`
                           )}
                         </div>
-                        {isApproved && (
-                          <span className="text-[10px] text-[#D9822B] font-semibold uppercase tracking-wider block">
-                            Pay Advance or Full &rarr;
-                          </span>
-                        )}
                       </div>
 
-                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] group-hover:border-[#202020] dark:group-hover:border-[#E8E8E8] flex items-center justify-center text-[#555555] dark:text-[#BDBDBD] group-hover:text-[#202020] dark:group-hover:text-[#FCFBF8] transition-colors flex-shrink-0">
-                        <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
-                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-semibold transition-transform group-hover:translate-x-0.5 ${
+                          isApproved && !isHoldExpired
+                            ? "text-[#B86919] dark:text-[#EFA1AA]"
+                            : isPartiallyPaid && (booking.remainingAmount || 0) > 0
+                            ? "text-[#3F7658]"
+                            : "text-[#202020] dark:text-[#FCFBF8]"
+                        }`}
+                      >
+                        <span>
+                          {isApproved && !isHoldExpired
+                            ? "Complete Payment"
+                            : isPartiallyPaid && (booking.remainingAmount || 0) > 0
+                            ? "Pay Balance"
+                            : "View Details"}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
                     </div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </main>
 
       <Footer />

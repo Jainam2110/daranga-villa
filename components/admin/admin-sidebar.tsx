@@ -14,6 +14,7 @@ import {
   Settings,
   LogOut,
   X,
+  Images,
 } from "lucide-react";
 import { DarangaLogo } from "@/components/brand/daranga-logo";
 
@@ -60,6 +61,7 @@ export function AdminSidebar({
       items: [
         { name: "Villas & Suites", href: "/admin/villas", icon: Home },
         { name: "Hero Slideshow", href: "/admin/hero-slides", icon: CalendarDays },
+        { name: "Daranga Gallery", href: "/admin/gallery", icon: Images },
         { name: "Availability", href: "/admin/availability", icon: CalendarDays },
         { name: "Pricing", href: "/admin/pricing", icon: Tag },
       ],

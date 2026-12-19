@@ -112,7 +112,7 @@ export function DarangaStandardSection() {
         <div
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
-          className="relative w-full h-[460px] sm:h-[500px] md:h-[540px] rounded-3xl overflow-hidden shadow-xl border border-[#E8E8E8] dark:border-[#383838] bg-[#171717] group"
+          className="relative w-full h-[410px] sm:h-[500px] md:h-[540px] rounded-3xl overflow-hidden shadow-xl border border-[#E8E8E8] dark:border-[#383838] bg-[#171717] group"
         >
           {/* Background Image Carousel with Crossfade */}
           {DARANGA_STANDARD_SLIDES.map((s, idx) => (
@@ -149,7 +149,7 @@ export function DarangaStandardSection() {
             </div>
 
             {/* 4 Signature Features Grid / Row */}
-            <div className="grid grid-cols-4 gap-2 sm:gap-4 pt-1 sm:pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-1 sm:pt-2">
               {slide.features.map((feature) => (
                 <div
                   key={feature.id}
@@ -162,23 +162,6 @@ export function DarangaStandardSection() {
                     {feature.name}
                   </span>
                 </div>
-              ))}
-            </div>
-
-            {/* Pagination Dash Indicators */}
-            <div className="flex items-center justify-center gap-2 pt-2 sm:pt-4">
-              {DARANGA_STANDARD_SLIDES.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveSlide(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  className={`h-1 rounded-full transition-all duration-300 cursor-pointer ${
-                    idx === activeSlide
-                      ? "w-8 bg-white"
-                      : "w-4 bg-white/40 hover:bg-white/70"
-                  }`}
-                />
               ))}
             </div>
           </div>

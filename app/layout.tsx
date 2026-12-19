@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Inter } from "next/font/google";
+import { Newsreader, DM_Sans } from "next/font/google";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { CustomerAuthProvider } from "@/components/providers/customer-auth-provider";
 import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
@@ -8,14 +8,16 @@ import { ScrollProgressBar } from "@/components/ui/scroll-progress-bar";
 import { getSiteUrl, getCanonicalUrl, generateOrganizationSchema, generateWebSiteSchema } from "@/lib/seo";
 import "./globals.css";
 
-const playfair = Playfair_Display({
-  variable: "--font-serif",
+const newsreader = Newsreader({
+  variable: "--font-display",
   subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
   display: "swap",
 });
 
-const inter = Inter({
-  variable: "--font-sans",
+const dmSans = DM_Sans({
+  variable: "--font-body",
   subsets: ["latin"],
   display: "swap",
 });
@@ -112,7 +114,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+      className={`${newsreader.variable} ${dmSans.variable} h-full antialiased`}
     >
       <head>
         <script

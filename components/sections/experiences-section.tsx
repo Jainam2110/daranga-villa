@@ -2,60 +2,89 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, Sparkles, Compass } from "lucide-react";
+import Link from "next/link";
+import { Compass } from "lucide-react";
 import { Container } from "@/components/ui/container";
 import { PrivateDiningModal } from "@/components/ui/private-dining-modal";
 
-interface CuratedExperience {
+interface CuratedOccasion {
   id: string;
+  pillLabel: string;
   title: string;
   subtitle: string;
   category: string;
   description: string;
   image: string;
+  fallbackImage: string;
   highlight: string;
 }
 
-const EXPERIENCES: CuratedExperience[] = [
+const OCCASIONS: CuratedOccasion[] = [
   {
-    id: "poolside-night",
-    title: "Illuminated Pool & Starlit Evenings",
-    subtitle: "PRIVATE POOL & EVENING RETREAT",
-    category: "Aquatic Escape",
-    description:
-      "Enjoy tranquil evenings beside your private illuminated swimming pool and verdant garden lawn, complete with poolside dining, starlit gazebos, and ambient villa lighting.",
-    image: "/images/villas/WhatsApp Image 2026-10-05 at 12.10.38.jpeg",
-    highlight: "Temperature Controlled • Ambient Mood Lighting",
+    id: "pool-party",
+    pillLabel: "Pool Party",
+    title: "Pool Party & Sundowners",
+    subtitle: "POOLSIDE CELEBRATIONS",
+    category: "Pool Party",
+    description: "Private infinity pool deck, music & poolside BBQ.",
+    image: "/images/occasions/pool-party.jpg",
+    fallbackImage: "/images/experiences/poolside-night.jpg",
+    highlight: "Private Pool Deck",
   },
   {
-    id: "balcony-views",
-    title: "Serene Balcony & Mountain Overlook",
-    subtitle: "SCENIC BALCONY & VALLEY VIEWS",
-    category: "Aravalli Panorama",
-    description:
-      "Begin your morning with artisanal tea from plush private terrace seating, breathing in pure mountain air with uninterrupted panoramic vistas of Udaipur's golden valleys.",
-    image: "/images/villas/WhatsApp Image 2026-10-05 at 12.10.39 (1).jpeg",
-    highlight: "Sunrise Vistas • Plush Daybed Seating",
+    id: "honeymoon",
+    pillLabel: "Honeymoon",
+    title: "Honeymoon Escapes",
+    subtitle: "ROMANTIC PRIVACY",
+    category: "Honeymoon",
+    description: "Secluded suites, mountain views & candlelit evenings.",
+    image: "/images/occasions/honeymoon.jpg",
+    fallbackImage: "/images/experiences/bedroom-suite.jpg",
+    highlight: "Couple Sanctuary",
   },
   {
-    id: "bedroom-suite",
-    title: "Bespoke Master Bedrooms & Lounge",
-    subtitle: "LUXURY MASTER SUITES & COMFORT",
-    category: "Sanctuary Suites",
-    description:
-      "Unwind in expansive, soaring-ceiling master suites crafted with handcrafted king-sized bedding, comfortable lounge seating, climate control, and artisanal stone finishes.",
-    image: "/images/villas/WhatsApp Image 2026-10-05 at 12.10.39.jpeg",
-    highlight: "King Bedding • En-Suite Dressing & Spa Bath",
+    id: "family-vacation",
+    pillLabel: "Family Vacation",
+    title: "Family Vacations",
+    subtitle: "MULTI-GEN RETREATS",
+    category: "Family Vacation",
+    description: "Spacious estates, manicured lawns & 24/7 caretaker care.",
+    image: "/images/occasions/family-vacation.jpg",
+    fallbackImage: "/images/experiences/balcony-view.jpg",
+    highlight: "Private Estates",
   },
   {
-    id: "private-chef",
-    title: "In-Villa Private Chef & Dining",
-    subtitle: "GOURMET DINING & LIVE BBQ",
-    category: "Culinary Haven",
-    description:
-      "Savor multi-course gourmet delicacies and poolside candlelight dinners prepared live by our private culinary team using fresh local Rajasthani ingredients.",
-    image: "https://i.pinimg.com/1200x/d9/fe/b0/d9feb0ad5321483c93d2311b27e6bb88.jpg",
-    highlight: "Personal Butler • Tailored Royal Menus",
+    id: "corporate-parties",
+    pillLabel: "Corporate Parties",
+    title: "Corporate Parties & Offsites",
+    subtitle: "EXECUTIVE RETREATS",
+    category: "Corporate",
+    description: "Upscale poolside terraces, team mixers & curated hosting.",
+    image: "/images/occasions/corporate-parties.jpg",
+    fallbackImage: "/images/experiences/poolside-night.jpg",
+    highlight: "Executive Hosting",
+  },
+  {
+    id: "friends-get-together",
+    pillLabel: "Friends Get-Together",
+    title: "Friends Get-Together",
+    subtitle: "REUNIONS & BONFIRES",
+    category: "Friends",
+    description: "Twilight courtyard firepits, acoustic nights & villa lounges.",
+    image: "/images/occasions/friends-get-together.jpg",
+    fallbackImage: "/images/experiences/poolside-night.jpg",
+    highlight: "Bonfire & Lounge",
+  },
+  {
+    id: "celebrations",
+    pillLabel: "Birthdays & Events",
+    title: "Birthdays & Celebrations",
+    subtitle: "MILESTONE GATHERINGS",
+    category: "Celebrations",
+    description: "Twilight lawns & bespoke decor for special nights.",
+    image: "/images/occasions/celebrations.jpg",
+    fallbackImage: "/images/experiences/poolside-night.jpg",
+    highlight: "Custom Decor",
   },
 ];
 
@@ -65,6 +94,9 @@ export function ExperiencesSection() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [containerWidth, setContainerWidth] = useState(800);
+  const [dragDeltaX, setDragDeltaX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
   const [isDiningModalOpen, setIsDiningModalOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -84,18 +116,31 @@ export function ExperiencesSection() {
 
   // Measure container width dynamically for pixel-perfect 3D radius calculation (radius = width / 2)
   useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
     const updateDimensions = () => {
-      if (containerRef.current) {
-        setContainerWidth(containerRef.current.offsetWidth);
+      if (el.offsetWidth > 0) {
+        setContainerWidth(el.offsetWidth);
       }
     };
 
     updateDimensions();
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updateDimensions)
+        : null;
+    resizeObserver?.observe(el);
+
     window.addEventListener("resize", updateDimensions);
-    return () => window.removeEventListener("resize", updateDimensions);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", updateDimensions);
+    };
   }, []);
 
-  const totalSlides = EXPERIENCES.length;
+  const totalSlides = OCCASIONS.length;
 
   const nextSlide = useCallback(() => {
     setCurrentIndex((prev) => prev + 1);
@@ -104,13 +149,6 @@ export function ExperiencesSection() {
   const prevSlide = useCallback(() => {
     setCurrentIndex((prev) => prev - 1);
   }, []);
-
-  const goToSlide = (idx: number) => {
-    // Smooth transition to nearest modulo match
-    const currentMod = ((currentIndex % totalSlides) + totalSlides) % totalSlides;
-    const diff = idx - currentMod;
-    setCurrentIndex((prev) => prev + diff);
-  };
 
   // Auto-slide effect
   useEffect(() => {
@@ -128,96 +166,189 @@ export function ExperiencesSection() {
     };
   }, [nextSlide, isPaused]);
 
-  // Touch support for mobile swipe
-  const touchStartX = useRef<number | null>(null);
+  // Touch & mouse drag support for smooth real-time 3D slide on mobile & desktop
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeDirectionRef = useRef<"horizontal" | "vertical" | null>(null);
+  const mouseStartXRef = useRef<number | null>(null);
+  const latestDragDeltaRef = useRef(0);
+  const didDragRef = useRef(false);
+
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+    swipeDirectionRef.current = null;
+    latestDragDeltaRef.current = 0;
+    didDragRef.current = false;
+    setIsPaused(true);
   };
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null) return;
-    const diff = touchStartX.current - e.changedTouches[0].clientX;
-    if (Math.abs(diff) > 40) {
-      if (diff > 0) nextSlide();
-      else prevSlide();
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return;
+    const dx = e.touches[0].clientX - touchStartRef.current.x;
+    const dy = e.touches[0].clientY - touchStartRef.current.y;
+
+    if (!swipeDirectionRef.current) {
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        swipeDirectionRef.current =
+          Math.abs(dx) >= Math.abs(dy) ? "horizontal" : "vertical";
+      }
     }
-    touchStartX.current = null;
+
+    if (swipeDirectionRef.current === "horizontal") {
+      latestDragDeltaRef.current = dx;
+      didDragRef.current = true;
+      setIsDragging(true);
+      setDragDeltaX(dx);
+    }
+  };
+
+  const finishTouch = () => {
+    const delta = latestDragDeltaRef.current;
+    if (swipeDirectionRef.current === "horizontal") {
+      const swipeThreshold = Math.min(35, containerWidth * 0.1);
+      if (delta < -swipeThreshold) {
+        nextSlide();
+      } else if (delta > swipeThreshold) {
+        prevSlide();
+      }
+    }
+    touchStartRef.current = null;
+    swipeDirectionRef.current = null;
+    latestDragDeltaRef.current = 0;
+    setIsDragging(false);
+    setDragDeltaX(0);
+    setIsPaused(false);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement)?.closest("a, button")) return;
+    mouseStartXRef.current = e.clientX;
+    latestDragDeltaRef.current = 0;
+    didDragRef.current = false;
+    setIsPaused(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (mouseStartXRef.current === null) return;
+    const dx = e.clientX - mouseStartXRef.current;
+    if (Math.abs(dx) > 4) {
+      didDragRef.current = true;
+      setIsDragging(true);
+      latestDragDeltaRef.current = dx;
+      setDragDeltaX(dx);
+    }
+  };
+
+  const finishMouseDrag = () => {
+    if (mouseStartXRef.current !== null) {
+      const delta = latestDragDeltaRef.current;
+      const swipeThreshold = Math.min(40, containerWidth * 0.1);
+      if (delta < -swipeThreshold) {
+        nextSlide();
+      } else if (delta > swipeThreshold) {
+        prevSlide();
+      }
+    }
+    mouseStartXRef.current = null;
+    latestDragDeltaRef.current = 0;
+    setIsDragging(false);
+    setDragDeltaX(0);
   };
 
   const activeIndex = ((currentIndex % totalSlides) + totalSlides) % totalSlides;
-  const radius = containerWidth / 2;
-  const cubeRotationAngle = currentIndex * -90;
-
-  const handleInquireExperience = () => {
-    setIsDiningModalOpen(true);
-  };
+  const faceStepAngle = 360 / totalSlides;
+  const radius = Math.round(
+    containerWidth / 2 / Math.tan(Math.PI / totalSlides)
+  );
+  const dragAngleOffset =
+    containerWidth > 0 ? (dragDeltaX / containerWidth) * faceStepAngle : 0;
+  const cubeRotationAngle = currentIndex * -faceStepAngle + dragAngleOffset;
 
   return (
     <section
       id="experiences"
-      className="py-12 sm:py-16 lg:py-20 bg-white dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF9] overflow-hidden border-t border-[#E8E8E8] dark:border-[#383838]"
+      className="py-12 sm:py-16 lg:py-20 bg-white dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF9] overflow-hidden border-t border-[#E8E8E8] dark:border-[#383838] scroll-mt-20"
     >
       <Container>
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-3 mb-8 sm:mb-10 select-none">
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#EFA1AA]/15 dark:bg-[#EFA1AA]/20 border border-[#EFA1AA]/40 text-[#202020] dark:text-[#FCFBF9] text-[10px] sm:text-xs font-semibold uppercase tracking-[0.2em]">
-            <Sparkles className="w-3.5 h-3.5 text-[#EFA1AA]" />
-            CURATED MOMENTS
-          </div>
+        <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-9 select-none">
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-normal text-[#202020] dark:text-[#FCFBF9] tracking-tight">
-            Tailored Resort Experiences
+            Villas for Every Occasion
           </h2>
-          <p className="text-[#555555] dark:text-[#BDBDBD] text-xs sm:text-sm font-normal leading-relaxed max-w-xl mx-auto">
-            From starlit private pool evenings to restorative morning rituals, immerse in curated sanctuary living.
-          </p>
         </div>
 
         {/* 3D Cube Carousel Container */}
         <div
           ref={containerRef}
           onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
+          onMouseLeave={() => {
+            finishMouseDrag();
+            setIsPaused(false);
+          }}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={() => {
+            finishMouseDrag();
+            setIsPaused(false);
+          }}
           onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          className="relative max-w-4xl mx-auto h-[500px] sm:h-[480px] md:h-[440px] select-none"
+          onTouchMove={handleTouchMove}
+          onTouchEnd={finishTouch}
+          onTouchCancel={finishTouch}
+          className="relative max-w-4xl mx-auto h-[460px] sm:h-[440px] md:h-[400px] select-none cursor-grab active:cursor-grabbing"
           style={{
-            perspective: "1200px",
+            perspective: "1400px",
+            touchAction: "pan-y",
           }}
         >
-          {/* 3D Rotating Cube Body */}
+          {/* 3D Rotating Prism/Cube Body */}
           <div
             className="w-full h-full relative"
             style={{
               transformStyle: "preserve-3d",
               transform: `translateZ(-${radius}px) rotateY(${cubeRotationAngle}deg)`,
-              transition: "transform 0.85s cubic-bezier(0.2, 0.9, 0.3, 1)",
+              transition: isDragging
+                ? "none"
+                : "transform 0.8s cubic-bezier(0.2, 0.9, 0.3, 1)",
             }}
           >
-            {EXPERIENCES.map((exp, idx) => {
-              const faceAngle = idx * 90;
+            {OCCASIONS.map((exp, idx) => {
+              const faceAngle = idx * faceStepAngle;
               const isFrontFace = idx === activeIndex;
+              const imageSrc = failedImageIds[exp.id] ? exp.fallbackImage : exp.image;
 
               return (
                 <div
                   key={exp.id}
-                  className="absolute inset-0 w-full h-full rounded-2xl overflow-hidden bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-lg"
+                  className={`absolute inset-0 w-full h-full rounded-2xl overflow-hidden bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-lg ${
+                    isFrontFace ? "pointer-events-auto" : "pointer-events-none"
+                  }`}
                   style={{
                     transform: `rotateY(${faceAngle}deg) translateZ(${radius}px)`,
                     backfaceVisibility: "hidden",
                     WebkitBackfaceVisibility: "hidden",
                   }}
                 >
-                  {/* Grid Split Card: Image on Left / Top + Editorial Details on Right */}
-                  <div className="grid grid-cols-1 md:grid-cols-12 h-full">
+                  {/* Split Card: Image on Left / Top + Clean Minimal Details on Right */}
+                  <div className="flex flex-col md:grid md:grid-cols-12 h-full">
                     {/* Visual Media Column */}
-                    <div className="relative md:col-span-6 h-[220px] sm:h-[240px] md:h-full w-full bg-[#171717] overflow-hidden group">
+                    <div className="relative h-[225px] sm:h-[240px] md:h-full md:col-span-7 w-full bg-[#171717] overflow-hidden group flex-shrink-0">
                       <Image
-                        src={exp.image}
+                        src={imageSrc}
                         alt={exp.title}
                         fill
-                        sizes="(max-width: 768px) 100vw, 50vw"
+                        unoptimized
+                        sizes="(max-width: 768px) 100vw, 58vw"
+                        onError={() =>
+                          setFailedImageIds((prev) =>
+                            prev[exp.id] ? prev : { ...prev, [exp.id]: true }
+                          )
+                        }
                         className="object-cover object-center transition-transform duration-1000 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent md:bg-gradient-to-r md:from-transparent md:to-black/30" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent md:bg-gradient-to-r md:from-transparent md:to-black/25" />
 
                       {/* Badge on Photo */}
                       <div className="absolute top-4 left-4 z-10">
@@ -229,37 +360,39 @@ export function ExperiencesSection() {
                     </div>
 
                     {/* Editorial Content Column */}
-                    <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between bg-white dark:bg-[#202020]">
-                      <div className="space-y-3">
-                        {/* Subtitle tag */}
-                        <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#EFA1AA] block">
+                    <div className="flex-1 min-h-0 md:col-span-5 p-4 sm:p-7 flex flex-col justify-between bg-white dark:bg-[#202020]">
+                      <div className="space-y-1.5 sm:space-y-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#EFA1AA] block">
                           {exp.subtitle}
                         </span>
 
-                        {/* Title */}
-                        <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#202020] dark:text-[#FCFBF9] leading-tight tracking-tight">
+                        <h3 className="font-serif text-xl sm:text-3xl font-normal text-[#202020] dark:text-[#FCFBF9] leading-tight tracking-tight">
                           {exp.title}
                         </h3>
 
-                        {/* Description */}
                         <p className="text-[#555555] dark:text-[#BDBDBD] text-xs sm:text-sm font-normal leading-relaxed">
                           {exp.description}
                         </p>
                       </div>
 
                       {/* Highlight & Action CTA */}
-                      <div className="pt-4 border-t border-[#E8E8E8] dark:border-[#383838] flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-[#777777] truncate max-w-[190px] sm:max-w-[220px]">
+                      <div className="pt-3 sm:pt-4 border-t border-[#E8E8E8] dark:border-[#383838] flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-[#777777] truncate">
                           {exp.highlight}
                         </span>
 
-                        <button
-                          type="button"
-                          onClick={handleInquireExperience}
+                        <Link
+                          href="/villas"
+                          onClick={(e) => {
+                            if (didDragRef.current) {
+                              e.preventDefault();
+                              didDragRef.current = false;
+                            }
+                          }}
                           className="px-4 py-2 rounded-xl bg-[#202020] dark:bg-[#FCFBF9] text-white dark:text-[#202020] hover:bg-[#171717] dark:hover:bg-white text-xs font-semibold tracking-wider uppercase transition-all duration-200 cursor-pointer shadow-xs hover:scale-105 active:scale-95 flex-shrink-0"
                         >
                           Explore &rarr;
-                        </button>
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -274,46 +407,6 @@ export function ExperiencesSection() {
               );
             })}
           </div>
-
-          {/* Left Arrow Button */}
-          <button
-            type="button"
-            onClick={prevSlide}
-            aria-label="Previous experience"
-            className="absolute -left-3 sm:-left-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white dark:bg-[#202020] text-[#202020] dark:text-white border border-[#E8E8E8] dark:border-[#383838] shadow-md flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer hover:border-[#202020]"
-          >
-            <ChevronLeft className="w-5 h-5 stroke-[2.2]" />
-          </button>
-
-          {/* Right Arrow Button */}
-          <button
-            type="button"
-            onClick={nextSlide}
-            aria-label="Next experience"
-            className="absolute -right-3 sm:-right-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white dark:bg-[#202020] text-[#202020] dark:text-white border border-[#E8E8E8] dark:border-[#383838] shadow-md flex items-center justify-center transition-all hover:scale-110 active:scale-90 cursor-pointer hover:border-[#202020]"
-          >
-            <ChevronRight className="w-5 h-5 stroke-[2.2]" />
-          </button>
-        </div>
-
-        {/* 3D Cube Pagination Dots & Auto-slide Indicator */}
-        <div className="flex items-center justify-center gap-2.5 pt-8 sm:pt-10 select-none">
-          {EXPERIENCES.map((_, idx) => {
-            const isActive = idx === activeIndex;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => goToSlide(idx)}
-                aria-label={`Jump to experience ${idx + 1}`}
-                className={`transition-all duration-300 rounded-full cursor-pointer ${
-                  isActive
-                    ? "w-8 h-2 bg-[#202020] dark:bg-white shadow-sm"
-                    : "w-2 h-2 bg-[#DCDCDC] dark:bg-[#444] hover:bg-[#202020]/60"
-                }`}
-              />
-            );
-          })}
         </div>
       </Container>
 

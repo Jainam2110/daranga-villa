@@ -3,8 +3,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import {
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   ChevronUp,
   Maximize2,
@@ -36,7 +34,7 @@ import { VillaAmenitiesModal } from "@/components/villas/villa-amenities-modal";
 import { renderAmenityIcon, getAmenityPricing } from "@/components/ui/amenity-icon";
 import { VillaCardsCarousel } from "@/components/ui/villa-cards-carousel";
 import { VillaLocationMap } from "@/components/villas/villa-location-map";
-import { buildGoogleMapsSearchUrl, buildGoogleMapsDirectionsUrl } from "@/lib/google-maps";
+import { buildGoogleMapsDirectionsUrl } from "@/lib/google-maps";
 import { Villa } from "@/types/villa";
 import { getVillaAddress } from "@/lib/utils/villa-location";
 import { getVillaImagesWithMetadata, formatCategoryLabel } from "@/lib/utils/image";
@@ -279,30 +277,6 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
                 </div>
               </div>
 
-              {/* Previous Arrow Button (Desktop only on hover) */}
-              {galleryImages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handlePrevImage}
-                  aria-label="Previous photo"
-                  className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-[#202020]/75 hover:bg-[#202020] text-white border border-white/20 items-center justify-center transition-all duration-200 shadow-xl opacity-0 group-hover/stage:opacity-100 hover:scale-105 active:scale-95 focus:opacity-100"
-                >
-                  <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
-                </button>
-              )}
-
-              {/* Next Arrow Button (Desktop only on hover) */}
-              {galleryImages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handleNextImage}
-                  aria-label="Next photo"
-                  className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-[#202020]/75 hover:bg-[#202020] text-white border border-white/20 items-center justify-center transition-all duration-200 shadow-xl opacity-0 group-hover/stage:opacity-100 hover:scale-105 active:scale-95 focus:opacity-100"
-                >
-                  <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
-                </button>
-              )}
-
               {/* Bottom Right Fullscreen Action Trigger (Compact on Mobile) */}
               <div className="absolute bottom-2.5 right-2.5 sm:bottom-6 sm:right-6 z-20">
                 <button
@@ -316,24 +290,6 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
                   <span className="sm:hidden font-medium">{galleryImages.length} Photos</span>
                 </button>
               </div>
-
-              {/* Bottom Center Dots Indicator */}
-              {galleryImages.length > 1 && (
-                <div className="hidden sm:flex absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-white/10">
-                  {galleryImages.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={(e) => handleSelectImage(idx, e)}
-                      aria-label={`Jump to slide ${idx + 1}`}
-                      className={`transition-all duration-300 rounded-full ${idx === activeImageIndex
-                          ? "w-6 sm:w-8 h-1.5 bg-white"
-                          : "w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/50 hover:bg-white"
-                        }`}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* Interactive Thumbnail Filmstrip (Web & Mobile) */}
@@ -806,10 +762,6 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
                       exactLng <= 180 &&
                       !(exactLat === 0 && exactLng === 0);
 
-                    const viewMapsUrl = hasValidCoordinates
-                      ? buildGoogleMapsSearchUrl(exactLat, exactLng)
-                      : "";
-
                     const directionsUrl = hasValidCoordinates
                       ? buildGoogleMapsDirectionsUrl(exactLat, exactLng)
                       : "";
@@ -840,25 +792,15 @@ export function VillaDetailClient({ villa, relatedVillas = [] }: VillaDetailClie
                               villaName={villa.name}
                             />
 
-                            {/* Action Buttons: View on Google Maps & Get Directions */}
-                            <div className="flex flex-wrap items-center gap-3 pt-1">
-                              <a
-                                href={viewMapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-5 py-2.5 rounded-xl bg-[#202020] hover:bg-[#171717] text-white dark:bg-[#FCFBF8] dark:text-[#202020] dark:hover:bg-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs cursor-pointer active:scale-95"
-                              >
-                                <span>View on Google Maps</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
-
+                            {/* Full-Width Get Directions Action Button */}
+                            <div className="pt-1">
                               <a
                                 href={directionsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="px-5 py-2.5 rounded-xl border border-[#DCDCDC] dark:border-[#383838] bg-white dark:bg-[#202020] hover:bg-[#F7F7F6] dark:hover:bg-[#282828] text-[#202020] dark:text-[#FCFBF9] text-xs font-semibold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs cursor-pointer active:scale-95"
+                                className="w-full py-3.5 px-6 rounded-xl bg-[#202020] hover:bg-[#171717] text-white dark:bg-[#FCFBF8] dark:text-[#202020] dark:hover:bg-white text-xs sm:text-sm font-semibold uppercase tracking-wider flex items-center justify-center gap-2.5 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
                               >
-                                <Navigation className="w-3.5 h-3.5 text-[#EFA1AA]" />
+                                <Navigation className="w-4 h-4 text-[#EFA1AA]" />
                                 <span>Get Directions</span>
                               </a>
                             </div>

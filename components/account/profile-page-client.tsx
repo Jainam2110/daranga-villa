@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
-import { DarangaLogo } from "@/components/brand/daranga-logo";
+import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { useCustomerAuth } from "@/components/providers/customer-auth-provider";
 import {
@@ -15,16 +15,25 @@ import {
   CheckCircle2,
   AlertCircle,
   Edit3,
-  Shield,
-  Crown,
-  Sparkles,
   KeyRound,
-  Compass,
-  MessageCircle,
   Lock,
   LogOut,
   ArrowRight,
+  Calendar,
+  Compass,
 } from "lucide-react";
+
+function formatAuthProviders(providers?: string[]): string {
+  const list = providers && providers.length > 0 ? providers : ["password"];
+  return list
+    .map((provider) => {
+      if (provider === "password") return "Email & Password";
+      if (provider === "google.com") return "Google";
+      if (provider === "phone") return "Phone";
+      return provider;
+    })
+    .join(", ");
+}
 
 export function ProfilePageClient() {
   const router = useRouter();
@@ -43,14 +52,6 @@ export function ProfilePageClient() {
   const [passwordResetSuccess, setPasswordResetSuccess] = useState<string | null>(null);
   const [passwordResetError, setPasswordResetError] = useState<string | null>(null);
 
-  // Time-of-day greeting
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 17) return "Good afternoon";
-    return "Good evening";
-  };
-
   useEffect(() => {
     if (!loading && !firebaseUser) {
       router.push("/login?redirect=/account");
@@ -63,7 +64,7 @@ export function ProfilePageClient() {
     setProfileSuccess(false);
 
     if (!editName.trim()) {
-      setProfileError("Full legal name is required.");
+      setProfileError("Full name is required.");
       return;
     }
 
@@ -74,7 +75,7 @@ export function ProfilePageClient() {
       setIsEditingProfile(false);
       setTimeout(() => setProfileSuccess(false), 4000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to update profile credentials.";
+      const msg = err instanceof Error ? err.message : "Failed to update profile details.";
       setProfileError(msg);
     } finally {
       setProfileSaving(false);
@@ -107,9 +108,9 @@ export function ProfilePageClient() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FCFBF9] dark:bg-[#171717]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-[#202020] dark:border-[#EFA1AA] border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs uppercase tracking-[0.2em] text-[#555555] dark:text-[#BDBDBD]">
-            Loading Your Profile...
+          <div className="w-7 h-7 border-2 border-[#202020] dark:border-[#EFA1AA] border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs uppercase tracking-[0.2em] text-[#666666] dark:text-[#BDBDBD]">
+            Loading profile
           </span>
         </div>
       </div>
@@ -119,133 +120,81 @@ export function ProfilePageClient() {
   const displayName = customer?.name || firebaseUser?.displayName || "Guest";
   const displayEmail = customer?.email || firebaseUser?.email || "No email on record";
   const displayPhone = customer?.phone || firebaseUser?.phoneNumber || "Not provided";
-  const memberId = `#DV-${(customer?.id || firebaseUser?.uid || "8888").slice(-6).toUpperCase()}`;
+  const initial = displayName.trim().charAt(0).toUpperCase() || "G";
 
   return (
-    <div className="min-h-screen bg-[#FCFBF9] dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF8] flex flex-col justify-between">
-      
-      {/* Top Brand & Navigation Header */}
-      <header className="w-full border-b border-[#E8E8E8] dark:border-[#383838] bg-white/90 dark:bg-[#202020]/90 backdrop-blur-md py-3.5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-          <DarangaLogo variant="horizontal" size="sm" asLink={true} />
-          
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="text-xs uppercase tracking-[0.18em] font-medium text-[#555555] dark:text-[#BDBDBD] hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-colors hidden sm:inline"
-            >
-              ← Home
-            </Link>
+    <div className="min-h-screen bg-[#FCFBF9] dark:bg-[#171717] text-[#202020] dark:text-[#FCFBF8] flex flex-col justify-between transition-colors duration-200">
+      <Navbar transparentOnTop={false} />
+
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-20">
+        {/* ================= PAGE HEADER ================= */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-8 border-b border-[#E8E8E8] dark:border-[#383838]">
+          <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#F4F0EA] dark:bg-[#242424] border border-[#E5DFD5] dark:border-[#383838] flex items-center justify-center font-serif text-2xl sm:text-[28px] font-normal text-[#202020] dark:text-[#FCFBF8] flex-shrink-0">
+              {initial}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C89D7C] dark:text-[#EFA1AA] mb-1">
+                Account Profile
+              </p>
+              <h1 className="font-serif text-3xl sm:text-4xl font-normal text-[#202020] dark:text-[#FCFBF8] tracking-tight truncate">
+                {displayName}
+              </h1>
+              <p className="text-sm text-[#666666] dark:text-[#BDBDBD] font-light mt-1 truncate">
+                {displayEmail}
+                {displayPhone !== "Not provided" ? ` · ${displayPhone}` : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
             <Link
               href="/account/bookings"
-              className="text-xs uppercase tracking-[0.18em] font-medium text-[#555555] dark:text-[#BDBDBD] hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#DCDCDC] dark:border-[#383838] bg-white dark:bg-[#202020] hover:border-[#202020] dark:hover:border-[#FCFBF8] text-xs font-medium text-[#202020] dark:text-[#FCFBF8] transition-colors"
             >
-              My Bookings
+              <span>My Bookings</span>
             </Link>
             <Link
               href="/villas"
-              className="px-3.5 py-1.5 rounded-xl bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] text-[11px] font-semibold uppercase tracking-wider transition-all shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#202020] dark:bg-[#FCFBF9] hover:bg-[#333333] dark:hover:bg-[#E8E5DF] text-white dark:text-[#171717] text-xs font-medium transition-colors"
             >
-              Explore Villas
+              <span>Explore Villas</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-5xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-16 sm:pb-20">
-        
-        {/* ================= 1. VIP RESIDENT HERO CARD ================= */}
-        <div className="relative rounded-2xl sm:rounded-3xl bg-[#202020] text-white p-5 sm:p-8 lg:p-10 border border-[#383838] shadow-xl overflow-hidden mb-6 sm:mb-8">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-[#EFA1AA]/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-          
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            {/* User Identity */}
-            <div className="flex items-start sm:items-center gap-4 sm:gap-6">
-              <div className="relative flex-shrink-0">
-                <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-[#EFA1AA]/15 border border-[#EFA1AA]/30 flex items-center justify-center text-[#EFA1AA] font-serif text-2xl sm:text-3xl font-medium shadow-inner">
-                  {displayName.charAt(0).toUpperCase()}
-                </div>
-                <div className="absolute -bottom-1 -right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#EFA1AA] text-[#202020] flex items-center justify-center shadow-md">
-                  <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                </div>
-              </div>
-
-              <div className="space-y-1 sm:space-y-1.5 min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#EFA1AA]/20 border border-[#EFA1AA]/40 text-[#EFA1AA] text-[9px] sm:text-[10px] font-bold tracking-widest uppercase">
-                    Sanctuary Resident
-                  </span>
-                  <span className="text-[#DCDCDC] font-mono text-[11px] sm:text-xs">
-                    {memberId}
-                  </span>
-                </div>
-
-                <h1 className="font-serif text-xl sm:text-3xl lg:text-4xl font-normal text-white truncate">
-                  {getGreeting()}, {displayName}
-                </h1>
-
-                <div className="text-xs sm:text-sm text-[#DCDCDC] font-light flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 break-all">
-                  <span className="truncate">{displayEmail}</span>
-                  <span className="hidden sm:inline">•</span>
-                  <span>{displayPhone}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-2 lg:pt-0">
-              <a
-                href="https://wa.me/919876543210?text=Hello%20Daranga%20Villa%20Concierge,%20I%20would%20like%20assistance%20with%20my%20stay."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[11px] sm:text-xs font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 text-center"
-              >
-                <MessageCircle className="w-3.5 h-3.5 text-[#25D366] flex-shrink-0" />
-                <span className="truncate">Concierge</span>
-              </a>
-
-              <Link
-                href="/account/bookings"
-                className="px-3 sm:px-4 py-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#F7F7F6] text-[#202020] text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all shadow-md text-center truncate flex items-center justify-center"
-              >
-                My Bookings
-              </Link>
-
-              <button
-                onClick={() => logout()}
-                className="col-span-2 sm:col-span-1 px-3 sm:px-4 py-2.5 rounded-xl border border-white/15 hover:border-[#C94A4A] hover:text-[#C94A4A] text-[#DCDCDC] text-[11px] sm:text-xs font-medium uppercase tracking-wider transition-colors text-center flex items-center justify-center gap-1.5"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#E5DFD5] dark:border-[#383838] hover:border-[#C94A4A] hover:text-[#9F3A3A] dark:hover:text-[#F49A9A] text-xs font-medium text-[#666666] dark:text-[#BDBDBD] transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
 
-        {/* ================= 2. PERSONAL CREDENTIALS & LIVE EDITOR ================= */}
         <div className="space-y-6">
-          
-          <div className="p-5 sm:p-8 rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-sm space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E8E8E8] dark:border-[#383838]">
+          {/* ================= PERSONAL DETAILS ================= */}
+          <section className="rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-2xs p-6 sm:p-8">
+            <div className="flex items-start justify-between gap-4 pb-5 border-b border-[#EFECE6] dark:border-[#2E2E2E]">
               <div>
-                <h2 className="font-serif text-lg sm:text-xl font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-2">
-                  <User className="w-4 h-4 text-[#202020] dark:text-[#EFA1AA]" />
-                  <span>Personal Details</span>
+                <h2 className="font-serif text-xl sm:text-2xl font-normal text-[#202020] dark:text-[#FCFBF8]">
+                  Personal Details
                 </h2>
-                <p className="text-xs text-[#555555] dark:text-[#BDBDBD] mt-0.5 font-light">
-                  Your registered contact credentials used for reservation vouchers and stay coordination.
+                <p className="text-sm text-[#666666] dark:text-[#BDBDBD] mt-1 font-light">
+                  Your contact details used for booking confirmations and villa check-in.
                 </p>
               </div>
 
               {!isEditingProfile && (
                 <button
+                  type="button"
                   onClick={() => {
                     setEditName(customer?.name || firebaseUser?.displayName || "");
                     setEditPhone(customer?.phone || firebaseUser?.phoneNumber || "");
                     setIsEditingProfile(true);
                     setProfileError(null);
                   }}
-                  className="px-3.5 py-1.5 rounded-lg border border-[#DCDCDC] dark:border-[#383838] hover:border-[#202020] dark:hover:border-[#EFA1AA] text-xs font-semibold text-[#555555] dark:text-[#BDBDBD] hover:text-[#202020] dark:hover:text-[#FCFBF8] transition-colors flex items-center gap-1.5 flex-shrink-0 cursor-pointer"
+                  className="px-4 py-2 rounded-full border border-[#DCDCDC] dark:border-[#383838] hover:border-[#202020] dark:hover:border-[#FCFBF8] text-xs font-medium text-[#202020] dark:text-[#FCFBF8] transition-colors inline-flex items-center gap-1.5 flex-shrink-0 cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>Edit</span>
@@ -253,100 +202,101 @@ export function ProfilePageClient() {
               )}
             </div>
 
-            {/* Feedback Alerts */}
             {profileSuccess && (
-              <div className="p-3.5 rounded-xl bg-[#3F7658]/10 border border-[#3F7658]/30 text-[#3F7658] text-xs flex items-center gap-2">
+              <div className="mt-5 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                <span>Your profile credentials have been updated successfully.</span>
+                <span>Your profile details have been updated.</span>
               </div>
             )}
 
             {profileError && (
-              <div className="p-3.5 rounded-xl bg-[#C94A4A]/10 border border-[#C94A4A]/30 text-[#C94A4A] text-xs flex items-center gap-2">
+              <div className="mt-5 p-3.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{profileError}</span>
               </div>
             )}
 
             {!isEditingProfile ? (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
-                <div className="p-4 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838]">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999] mb-1 flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-[#202020] dark:text-[#EFA1AA]" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6">
+                <div className="space-y-1.5">
+                  <span className="text-[11px] uppercase tracking-[0.14em] text-[#888888] dark:text-[#999999] flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-[#C89D7C] dark:text-[#EFA1AA]" />
                     Full Name
                   </span>
-                  <span className="font-serif text-base font-medium text-[#202020] dark:text-[#FCFBF8] block truncate">
+                  <p className="text-sm sm:text-base font-medium text-[#202020] dark:text-[#FCFBF8] truncate">
                     {displayName}
-                  </span>
+                  </p>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838]">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999] mb-1 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#202020] dark:text-[#EFA1AA]" />
+                <div className="space-y-1.5">
+                  <span className="text-[11px] uppercase tracking-[0.14em] text-[#888888] dark:text-[#999999] flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#C89D7C] dark:text-[#EFA1AA]" />
                     Email Address
                   </span>
-                  <span className="font-mono text-sm text-[#202020] dark:text-[#FCFBF8] block break-all">
+                  <p className="text-sm sm:text-base font-medium text-[#202020] dark:text-[#FCFBF8] break-all">
                     {displayEmail}
-                  </span>
+                  </p>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838]">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999] mb-1 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-[#202020] dark:text-[#EFA1AA]" />
-                    Contact Phone
+                <div className="space-y-1.5">
+                  <span className="text-[11px] uppercase tracking-[0.14em] text-[#888888] dark:text-[#999999] flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-[#C89D7C] dark:text-[#EFA1AA]" />
+                    Phone Number
                   </span>
-                  <span className="font-mono text-sm text-[#202020] dark:text-[#FCFBF8] block">
+                  <p className="text-sm sm:text-base font-medium text-[#202020] dark:text-[#FCFBF8]">
                     {displayPhone}
-                  </span>
+                  </p>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
-                <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999] mb-1.5">
-                    Full Legal Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    required
-                    className="w-full px-4 py-3 rounded-xl bg-white dark:bg-[#171717] border border-[#DCDCDC] dark:border-[#383838] text-[#202020] dark:text-[#FCFBF8] text-base sm:text-sm focus:outline-none focus:border-[#EFA1AA] focus:ring-1 focus:ring-[#EFA1AA] transition-colors"
-                  />
+              <form onSubmit={handleSaveProfile} className="space-y-4 pt-6 max-w-2xl">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#666666] dark:text-[#999999] mb-1.5">
+                      Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      required
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#DCDCDC] dark:border-[#383838] text-[#202020] dark:text-[#FCFBF8] text-sm focus:outline-none focus:border-[#202020] dark:focus:border-[#EFA1AA] transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#666666] dark:text-[#999999] mb-1.5">
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#DCDCDC] dark:border-[#383838] text-[#202020] dark:text-[#FCFBF8] text-sm focus:outline-none focus:border-[#202020] dark:focus:border-[#EFA1AA] transition-colors"
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999] mb-1.5">
-                    Contact Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    placeholder="+91 9876543210"
-                    className="w-full px-4 py-3 rounded-xl bg-white dark:bg-[#171717] border border-[#DCDCDC] dark:border-[#383838] text-[#202020] dark:text-[#FCFBF8] text-base sm:text-sm focus:outline-none focus:border-[#EFA1AA] focus:ring-1 focus:ring-[#EFA1AA] transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#555555] dark:text-[#999999] mb-1.5">
-                    Email Address (Managed via Auth Provider)
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#666666] dark:text-[#999999] mb-1.5">
+                    Email Address (Managed via Sign-In Provider)
                   </label>
                   <input
                     type="email"
                     value={displayEmail}
                     disabled
-                    className="w-full px-4 py-3 rounded-xl bg-[#F7F7F6] dark:bg-[#171717]/60 border border-[#E8E8E8] dark:border-[#383838] text-[#777777] dark:text-[#555555] text-base sm:text-sm cursor-not-allowed"
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#F5F2ED] dark:bg-[#171717]/60 border border-[#E8E8E8] dark:border-[#383838] text-[#777777] dark:text-[#777777] text-sm cursor-not-allowed"
                   />
                 </div>
 
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex flex-wrap items-center gap-2.5 pt-2">
                   <button
                     type="submit"
                     disabled={profileSaving}
-                    className="py-3 px-6 rounded-xl bg-[#202020] hover:bg-[#171717] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold uppercase tracking-wider transition-all min-h-[44px] cursor-pointer"
+                    className="px-5 py-2.5 rounded-full bg-[#202020] dark:bg-[#FCFBF9] hover:bg-[#333333] dark:hover:bg-[#E8E5DF] disabled:opacity-50 text-white dark:text-[#171717] text-xs font-medium transition-colors cursor-pointer"
                   >
-                    {profileSaving ? "Saving..." : "Save Details"}
+                    {profileSaving ? "Saving..." : "Save Changes"}
                   </button>
                   <button
                     type="button"
@@ -354,148 +304,126 @@ export function ProfilePageClient() {
                       setIsEditingProfile(false);
                       setProfileError(null);
                     }}
-                    className="py-3 px-4 rounded-xl border border-[#DCDCDC] dark:border-[#383838] hover:bg-[#F7F7F6] dark:hover:bg-[#171717] text-[#555555] dark:text-[#BDBDBD] text-xs transition-colors min-h-[44px] cursor-pointer"
+                    className="px-5 py-2.5 rounded-full border border-[#DCDCDC] dark:border-[#383838] hover:border-[#202020] dark:hover:border-[#FCFBF8] text-[#555555] dark:text-[#BDBDBD] text-xs font-medium transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                 </div>
               </form>
             )}
-          </div>
+          </section>
 
-          {/* ================= 3. SECURITY & LOGIN METHODS ================= */}
-          <div className="p-5 sm:p-8 rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-sm space-y-6">
-            <div className="pb-4 border-b border-[#E8E8E8] dark:border-[#383838]">
-              <h2 className="font-serif text-lg sm:text-xl font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-2">
-                <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-[#202020] dark:text-[#EFA1AA]" />
-                <span>Security &amp; Login Methods</span>
+          {/* ================= SECURITY & SIGN-IN ================= */}
+          <section className="rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-2xs p-6 sm:p-8">
+            <div className="pb-5 border-b border-[#EFECE6] dark:border-[#2E2E2E]">
+              <h2 className="font-serif text-xl sm:text-2xl font-normal text-[#202020] dark:text-[#FCFBF8]">
+                Security &amp; Sign-In
               </h2>
-              <p className="text-xs text-[#555555] dark:text-[#BDBDBD] mt-0.5 font-light">
-                Manage how you authenticate and secure your private sanctuary account.
+              <p className="text-sm text-[#666666] dark:text-[#BDBDBD] mt-1 font-light">
+                Manage your authentication method and password recovery.
               </p>
             </div>
 
             {passwordResetSuccess && (
-              <div className="p-3.5 rounded-xl bg-[#3F7658]/10 border border-[#3F7658]/30 text-[#3F7658] text-xs flex items-center gap-2">
+              <div className="mt-5 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
                 <span>{passwordResetSuccess}</span>
               </div>
             )}
 
             {passwordResetError && (
-              <div className="p-3.5 rounded-xl bg-[#C94A4A]/10 border border-[#C94A4A]/30 text-[#C94A4A] text-xs flex items-center gap-2">
+              <div className="mt-5 p-3.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{passwordResetError}</span>
               </div>
             )}
 
-            <div className="space-y-3.5 text-xs">
-              <div className="p-4 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <KeyRound className="w-4 h-4 text-[#202020] dark:text-[#EFA1AA] flex-shrink-0" />
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2E2E2E] pt-2">
+              <div className="py-5 flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <KeyRound className="w-4 h-4 text-[#C89D7C] dark:text-[#EFA1AA] mt-0.5 flex-shrink-0" />
                   <div className="min-w-0">
-                    <span className="block font-medium text-[#202020] dark:text-[#FCFBF8] truncate">
-                      Connected Sign-In Methods
-                    </span>
-                    <span className="text-[#555555] dark:text-[#999999] text-[11px] truncate block">
-                      {(customer?.authProviders || ["password"]).join(", ")}
-                    </span>
+                    <p className="text-sm font-medium text-[#202020] dark:text-[#FCFBF8]">
+                      Connected Sign-In Method
+                    </p>
+                    <p className="text-xs text-[#666666] dark:text-[#BDBDBD] mt-0.5 truncate">
+                      {formatAuthProviders(customer?.authProviders)}
+                    </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#3F7658]/10 border border-[#3F7658]/30 text-[#3F7658] text-[10px] font-semibold uppercase flex-shrink-0">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium flex-shrink-0">
                   Active
                 </span>
               </div>
 
-              {/* Password Reset Action */}
-              <div className="p-4 sm:p-5 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <span className="block font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-[#202020] dark:text-[#EFA1AA]" />
-                    Account Password
-                  </span>
-                  <p className="text-[11px] text-[#555555] dark:text-[#BDBDBD] font-light leading-relaxed">
-                    Send a secure password reset link to your registered email address ({displayEmail}).
-                  </p>
+              <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Lock className="w-4 h-4 text-[#C89D7C] dark:text-[#EFA1AA] mt-0.5 flex-shrink-0" />
+                  <div>
+                    <p className="text-sm font-medium text-[#202020] dark:text-[#FCFBF8]">
+                      Account Password
+                    </p>
+                    <p className="text-xs text-[#666666] dark:text-[#BDBDBD] font-light mt-0.5">
+                      Send a secure password reset link to {displayEmail}.
+                    </p>
+                  </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleSendPasswordReset}
                   disabled={passwordResetSending}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#202020] hover:bg-[#171717] text-[#FFFFFF] text-xs font-semibold uppercase tracking-wider disabled:opacity-50 transition-all flex-shrink-0 text-center min-h-[42px] cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-full border border-[#DCDCDC] dark:border-[#383838] hover:border-[#202020] dark:hover:border-[#FCFBF8] text-xs font-medium text-[#202020] dark:text-[#FCFBF8] disabled:opacity-50 transition-colors flex-shrink-0 cursor-pointer"
                 >
                   {passwordResetSending ? "Sending..." : "Reset Password"}
                 </button>
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* ================= 4. SANCTUARY PRIVILEGES ================= */}
-          <div className="p-5 sm:p-8 rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] shadow-sm space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E8] dark:border-[#383838]">
-              <div>
-                <h2 className="font-serif text-lg sm:text-xl font-medium text-[#202020] dark:text-[#FCFBF8] flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-[#EFA1AA]" />
-                  <span>Resident Privileges</span>
-                </h2>
-                <p className="text-xs text-[#555555] dark:text-[#BDBDBD] font-light mt-0.5">
-                  Exclusive amenities and personalized services included with your residency.
-                </p>
+          {/* ================= QUICK LINKS ================= */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Link
+              href="/account/bookings"
+              className="group rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] hover:border-[#C89D7C] dark:hover:border-[#EFA1AA] p-6 shadow-2xs transition-colors flex items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-[#F5F2ED] dark:bg-[#262626] border border-[#E8E2D9] dark:border-[#383838] flex items-center justify-center flex-shrink-0">
+                  <Calendar className="w-4 h-4 text-[#202020] dark:text-[#FCFBF8]" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-normal text-[#202020] dark:text-[#FCFBF8]">
+                    My Bookings
+                  </h3>
+                  <p className="text-xs text-[#666666] dark:text-[#BDBDBD] font-light mt-1">
+                    Track approval updates, payment balances, and stay dates.
+                  </p>
+                </div>
               </div>
+              <ArrowRight className="w-4 h-4 text-[#888888] group-hover:text-[#202020] dark:group-hover:text-[#FCFBF8] group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+            </Link>
 
-              <a
-                href="https://wa.me/919876543210?text=Hello%20Concierge,%20I%20have%20a%20special%20request%20for%20my%20stay."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#202020] dark:text-[#FCFBF8] hover:text-[#EFA1AA] transition-colors"
-              >
-                <span>Contact Butler</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#EFA1AA]" />
-              </a>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[
-                {
-                  title: "24/7 Butler Desk",
-                  desc: "Direct access to dedicated estate butlers for custom excursions, tea tastings, and evening bonfire coordination.",
-                  icon: Crown,
-                },
-                {
-                  title: "Private In-Villa Dining",
-                  desc: "Bespoke culinary menus prepared on demand by private estate chefs featuring organic local ingredients.",
-                  icon: Sparkles,
-                },
-                {
-                  title: "Secluded Sanctuary Grounds",
-                  desc: "Guaranteed architectural exclusivity, private infinity pool access, and tranquil desert vistas.",
-                  icon: Compass,
-                },
-              ].map((item, idx) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={idx}
-                    className="p-4 sm:p-5 rounded-xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] space-y-2"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-[#DDEEFF] dark:bg-[#202020] border border-[#DDEEFF] dark:border-[#383838] flex items-center justify-center text-[#202020] dark:text-[#FCFBF8]">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <h3 className="font-serif text-sm sm:text-base font-medium text-[#202020] dark:text-[#FCFBF8]">
-                      {item.title}
-                    </h3>
-                    <p className="text-[11px] text-[#555555] dark:text-[#BDBDBD] font-light leading-relaxed">
-                      {item.desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+            <Link
+              href="/villas"
+              className="group rounded-2xl bg-white dark:bg-[#202020] border border-[#E8E8E8] dark:border-[#383838] hover:border-[#C89D7C] dark:hover:border-[#EFA1AA] p-6 shadow-2xs transition-colors flex items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-[#F5F2ED] dark:bg-[#262626] border border-[#E8E2D9] dark:border-[#383838] flex items-center justify-center flex-shrink-0">
+                  <Compass className="w-4 h-4 text-[#202020] dark:text-[#FCFBF8]" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-normal text-[#202020] dark:text-[#FCFBF8]">
+                    Browse Villas
+                  </h3>
+                  <p className="text-xs text-[#666666] dark:text-[#BDBDBD] font-light mt-1">
+                    Explore our private villas and seasonal availability in Udaipur.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#888888] group-hover:text-[#202020] dark:group-hover:text-[#FCFBF8] group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+            </Link>
           </div>
-
         </div>
-
       </main>
 
       <Footer />

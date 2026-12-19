@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { getActiveVillas } from "@/lib/api/villas";
 import { getActiveHeroSlides } from "@/lib/api/hero-slides";
+import { getActiveGalleryPhotos } from "@/lib/api/gallery";
 import { HomePageClient } from "@/components/home/home-page-client";
 import { getPrimaryVillaImageUrl } from "@/lib/utils/image";
 import { getCanonicalUrl, getSiteUrl } from "@/lib/seo";
@@ -71,11 +72,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  const [activeVillas, heroSlides] = await Promise.all([
+  const [activeVillas, heroSlides, galleryPhotos] = await Promise.all([
     getActiveVillas(),
     getActiveHeroSlides(),
+    getActiveGalleryPhotos(),
   ]);
 
-  return <HomePageClient villas={activeVillas} customHeroSlides={heroSlides} />;
+  return (
+    <HomePageClient
+      villas={activeVillas}
+      customHeroSlides={heroSlides}
+      customGalleryPhotos={galleryPhotos}
+    />
+  );
 }
 

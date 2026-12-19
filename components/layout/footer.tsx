@@ -126,7 +126,17 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/#experiences" className="hover:text-[#202020] dark:hover:text-white transition-colors">
-                  Experiences
+                  Occasions
+                </Link>
+              </li>
+              <li>
+                <Link href="/#gallery" className="hover:text-[#202020] dark:hover:text-white transition-colors">
+                  Gallery
+                </Link>
+              </li>
+              <li>
+                <Link href="/#reviews" className="hover:text-[#202020] dark:hover:text-white transition-colors">
+                  Reviews
                 </Link>
               </li>
             </ul>

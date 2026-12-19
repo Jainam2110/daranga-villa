@@ -163,8 +163,8 @@ export function LocationSection({ villas = [] }: LocationSectionProps) {
           </p>
         </div>
 
-        {/* Location Selector Navigation Pills */}
-        <div className="flex flex-wrap gap-2.5 sm:gap-3 mb-8">
+        {/* Location Selector Navigation Pills (Horizontal swipe on mobile, row on desktop) */}
+        <div className="flex items-stretch gap-2.5 sm:gap-3 mb-6 sm:mb-8 overflow-x-auto scrollbar-none scroll-touch-pan -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
           {allLocations.map((loc) => {
             const isSelected = selectedLocation.id === loc.id;
             return (
@@ -172,7 +172,7 @@ export function LocationSection({ villas = [] }: LocationSectionProps) {
                 key={loc.id}
                 type="button"
                 onClick={() => setSelectedId(loc.id)}
-                className={`text-left p-3.5 sm:p-4 rounded-xl border transition-all duration-300 relative group flex-1 min-w-[220px] max-w-full ${
+                className={`text-left p-3 sm:p-4 rounded-xl border transition-all duration-300 relative group w-[205px] sm:w-auto sm:flex-1 sm:min-w-[200px] flex-shrink-0 sm:flex-shrink cursor-pointer ${
                   isSelected
                     ? "bg-[#202020] text-white border-[#202020] shadow-md dark:bg-[#FCFBF9] dark:text-[#202020]"
                     : "bg-white dark:bg-[#202020] hover:bg-[#FCFBF9] text-[#202020] dark:text-[#FCFBF9] border-[#E8E8E8] dark:border-[#383838] hover:border-[#202020]/30"
@@ -180,7 +180,7 @@ export function LocationSection({ villas = [] }: LocationSectionProps) {
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span
-                    className={`font-mono text-[10px] font-bold tracking-widest ${
+                    className={`font-sans text-[10px] font-semibold tracking-widest ${
                       isSelected ? "text-[#EFA1AA]" : "text-[#777777]"
                     }`}
                   >
@@ -237,7 +237,7 @@ export function LocationSection({ villas = [] }: LocationSectionProps) {
 
                 {/* Location Badges */}
                 <div className="absolute top-3 left-3">
-                  <span className="px-2.5 py-1 rounded-full bg-[#202020] text-white text-[10px] font-mono font-bold tracking-widest shadow-sm">
+                  <span className="px-2.5 py-1 rounded-full bg-[#202020] text-white text-[10px] font-sans font-semibold tracking-widest shadow-sm">
                     ESTATE {selectedLocation.number}
                   </span>
                 </div>
@@ -280,19 +280,19 @@ export function LocationSection({ villas = [] }: LocationSectionProps) {
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="p-2.5 rounded-xl bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838]">
                     <div className="text-[9px] text-[#777777] uppercase font-medium">Airport</div>
-                    <div className="font-mono text-xs font-bold text-[#202020] dark:text-[#FCFBF9] mt-0.5">
+                    <div className="font-sans tabular-nums text-xs font-semibold text-[#202020] dark:text-[#FCFBF9] mt-0.5">
                       {selectedLocation.distanceToAirport.split(" ")[0]}
                     </div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838]">
                     <div className="text-[9px] text-[#777777] uppercase font-medium">City Palace</div>
-                    <div className="font-mono text-xs font-bold text-[#202020] dark:text-[#FCFBF9] mt-0.5">
+                    <div className="font-sans tabular-nums text-xs font-semibold text-[#202020] dark:text-[#FCFBF9] mt-0.5">
                       {selectedLocation.distanceToCityPalace.split(" ")[0]}
                     </div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#F7F7F6] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838]">
                     <div className="text-[9px] text-[#777777] uppercase font-medium">Station</div>
-                    <div className="font-mono text-xs font-bold text-[#202020] dark:text-[#FCFBF9] mt-0.5">
+                    <div className="font-sans tabular-nums text-xs font-semibold text-[#202020] dark:text-[#FCFBF9] mt-0.5">
                       {selectedLocation.distanceToStation.split(" ")[0]}
                     </div>
                   </div>
@@ -340,7 +340,7 @@ export function LocationSection({ villas = [] }: LocationSectionProps) {
                         <div className="text-[11px] font-semibold text-[#202020] dark:text-[#FCFBF9] leading-tight truncate">
                           {hub.title.split("(")[0]}
                         </div>
-                        <div className="text-[10px] font-mono text-[#555555] dark:text-[#BDBDBD] mt-0.5">
+                        <div className="text-[10px] font-sans tabular-nums text-[#555555] dark:text-[#BDBDBD] mt-0.5">
                           {hub.time}
                         </div>
                       </div>

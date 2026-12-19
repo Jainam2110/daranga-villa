@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export interface HeroSlideItem {
   _id?: string;
@@ -133,7 +132,11 @@ export function HeroSection({
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [dragDeltaX, setDragDeltaX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [heroWidth, setHeroWidth] = useState(1200);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
 
   const nextSlide = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % slides.length);
@@ -143,13 +146,9 @@ export function HeroSection({
     setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
   }, [slides.length]);
 
-  const goToSlide = (idx: number) => {
-    setCurrentIndex(idx);
-  };
-
   // 5-second rotation effect
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || slides.length <= 1) {
       if (timerRef.current) clearInterval(timerRef.current);
       return;
     }
@@ -161,51 +160,150 @@ export function HeroSection({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [nextSlide, isPaused, currentIndex]);
+  }, [nextSlide, isPaused, currentIndex, slides.length]);
 
-  const touchStartX = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
+  // Real-time touch & mouse drag-to-slide support
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeAxisRef = useRef<"x" | "y" | null>(null);
+  const mouseStartXRef = useRef<number | null>(null);
+  const latestDeltaRef = useRef(0);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchStartY.current = e.touches[0].clientY;
+    if (slides.length <= 1) return;
+    if (sectionRef.current?.offsetWidth) {
+      setHeroWidth(sectionRef.current.offsetWidth);
+    }
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+    swipeAxisRef.current = null;
+    latestDeltaRef.current = 0;
+    setIsPaused(true);
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return;
-    const diffX = touchStartX.current - e.changedTouches[0].clientX;
-    const diffY = touchStartY.current - e.changedTouches[0].clientY;
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || slides.length <= 1) return;
+    const dx = e.touches[0].clientX - touchStartRef.current.x;
+    const dy = e.touches[0].clientY - touchStartRef.current.y;
 
-    if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 40) {
-      if (diffX > 0) {
-        nextSlide();
-      } else {
-        prevSlide();
+    if (!swipeAxisRef.current) {
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        swipeAxisRef.current = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
       }
     }
 
-    touchStartX.current = null;
-    touchStartY.current = null;
+    if (swipeAxisRef.current === "x") {
+      latestDeltaRef.current = dx;
+      setIsDragging(true);
+      setDragDeltaX(dx);
+    }
   };
+
+  const finishTouch = () => {
+    const dx = latestDeltaRef.current;
+    if (swipeAxisRef.current === "x" && Math.abs(dx) > 35) {
+      if (dx < 0) nextSlide();
+      else prevSlide();
+    }
+    touchStartRef.current = null;
+    swipeAxisRef.current = null;
+    latestDeltaRef.current = 0;
+    setIsDragging(false);
+    setDragDeltaX(0);
+    setIsPaused(false);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (slides.length <= 1) return;
+    if (sectionRef.current?.offsetWidth) {
+      setHeroWidth(sectionRef.current.offsetWidth);
+    }
+    mouseStartXRef.current = e.clientX;
+    latestDeltaRef.current = 0;
+    setIsPaused(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (mouseStartXRef.current === null || slides.length <= 1) return;
+    const dx = e.clientX - mouseStartXRef.current;
+    if (Math.abs(dx) > 4) {
+      latestDeltaRef.current = dx;
+      setIsDragging(true);
+      setDragDeltaX(dx);
+    }
+  };
+
+  const finishMouseDrag = () => {
+    if (mouseStartXRef.current !== null) {
+      const dx = latestDeltaRef.current;
+      if (Math.abs(dx) > 40) {
+        if (dx < 0) nextSlide();
+        else prevSlide();
+      }
+    }
+    mouseStartXRef.current = null;
+    latestDeltaRef.current = 0;
+    setIsDragging(false);
+    setDragDeltaX(0);
+  };
+
+  const incomingIndex =
+    dragDeltaX < 0
+      ? (currentIndex + 1) % slides.length
+      : dragDeltaX > 0
+      ? (currentIndex - 1 + slides.length) % slides.length
+      : null;
 
   return (
     <section
+      ref={sectionRef}
       onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onMouseLeave={() => {
+        finishMouseDrag();
+        setIsPaused(false);
+      }}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={finishMouseDrag}
       onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      className="relative w-full aspect-[16/9] min-h-[240px] max-h-[82vh] flex items-center justify-center overflow-hidden rounded-b-[24px] sm:rounded-b-[32px] md:rounded-b-[36px] lg:rounded-b-[42px] bg-[#171717] text-white touch-pan-y shadow-[0_12px_32px_rgba(0,0,0,0.12)]"
+      onTouchMove={handleTouchMove}
+      onTouchEnd={finishTouch}
+      onTouchCancel={finishTouch}
+      className="relative w-full h-[64vh] min-h-[460px] sm:h-[74vh] sm:min-h-[540px] lg:h-[88vh] lg:min-h-[660px] max-h-[94vh] flex items-center justify-center overflow-hidden rounded-b-[24px] sm:rounded-b-[32px] md:rounded-b-[36px] lg:rounded-b-[42px] bg-[#171717] text-white touch-pan-y select-none cursor-grab active:cursor-grabbing shadow-[0_12px_32px_rgba(0,0,0,0.12)]"
     >
-      {/* Background Slides with Ken Burns, Focal Positioning and Crossfade transitions */}
+      {/* Background Slides with Real-Time Drag Slide + Crossfade transitions */}
       <div className="absolute inset-0 z-0 w-full h-full overflow-hidden rounded-b-[24px] sm:rounded-b-[32px] md:rounded-b-[36px] lg:rounded-b-[42px]">
         {slides.map((slide, idx) => {
           const isActive = idx === currentIndex;
+          const isIncoming = isDragging && idx === incomingIndex;
           const pos = slide.objectPosition || "center center";
+
+          const widthPx = heroWidth;
+          let slideTransform = "translate3d(0, 0, 0)";
+          if (isDragging && isActive) {
+            slideTransform = `translate3d(${dragDeltaX}px, 0, 0)`;
+          } else if (isDragging && isIncoming) {
+            const offset =
+              dragDeltaX < 0 ? widthPx + dragDeltaX : -widthPx + dragDeltaX;
+            slideTransform = `translate3d(${offset}px, 0, 0)`;
+          }
+
           return (
             <div
               key={slide.url + idx}
-              className={`absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out ${
-                isActive ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+              style={{
+                transform: slideTransform,
+                transition: isDragging
+                  ? "none"
+                  : "opacity 0.9s ease-in-out, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
+              }}
+              className={`absolute inset-0 w-full h-full ${
+                isActive
+                  ? "opacity-100 z-10"
+                  : isIncoming
+                  ? "opacity-100 z-10"
+                  : "opacity-0 z-0 pointer-events-none"
               }`}
             >
               {/* Ambient Background Depth Layer */}
@@ -214,6 +312,7 @@ export function HeroSection({
                   src={slide.url}
                   alt=""
                   fill
+                  draggable={false}
                   aria-hidden="true"
                   className="object-cover blur-2xl opacity-40"
                 />
@@ -222,13 +321,14 @@ export function HeroSection({
               {/* Primary Crisp Image */}
               <div
                 className={`relative w-full h-full ${
-                  isActive ? "animate-ken-burns" : "scale-100"
+                  isActive && !isDragging ? "animate-ken-burns" : "scale-100"
                 }`}
               >
                 <Image
                   src={slide.url}
                   alt={slide.caption || slide.title || "Daranga Sanctuary"}
                   fill
+                  draggable={false}
                   priority={idx === 0 || idx === 1}
                   sizes="100vw"
                   className="object-cover"
@@ -286,59 +386,18 @@ export function HeroSection({
         })()}
       </div>
 
-      {/* Subtle Left & Right Arrow Navigation */}
-      <div className="absolute inset-y-0 left-2 sm:left-4 md:left-6 right-2 sm:right-4 md:right-6 z-20 flex items-center justify-between pointer-events-none">
-        <button
-          type="button"
-          onClick={prevSlide}
-          aria-label="Previous slide"
-          className="pointer-events-auto w-8 h-8 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-white/90 hover:text-white bg-black/25 hover:bg-black/60 border border-white/20 backdrop-blur-xs transition-all hover:scale-110 active:scale-90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] cursor-pointer"
-        >
-          <ChevronLeft className="w-4 h-4 sm:w-6 sm:h-6 stroke-[2.2]" />
-        </button>
-        <button
-          type="button"
-          onClick={nextSlide}
-          aria-label="Next slide"
-          className="pointer-events-auto w-8 h-8 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-white/90 hover:text-white bg-black/25 hover:bg-black/60 border border-white/20 backdrop-blur-xs transition-all hover:scale-110 active:scale-90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] cursor-pointer"
-        >
-          <ChevronRight className="w-4 h-4 sm:w-6 sm:h-6 stroke-[2.2]" />
-        </button>
-      </div>
-
-      {/* Slide Indicators & Caption Controller */}
-      <div className="absolute bottom-3 sm:bottom-6 lg:bottom-9 left-1/2 -translate-x-1/2 z-20 w-full max-w-md sm:max-w-xl px-4 sm:px-6 flex flex-col items-center gap-1 sm:gap-2">
-        {/* Slide Counter & Active Caption */}
+      {/* Slide Caption Controller */}
+      <div className="absolute bottom-9 sm:bottom-12 lg:bottom-14 left-1/2 -translate-x-1/2 z-20 w-full max-w-md sm:max-w-xl px-4 sm:px-6 flex flex-col items-center">
         <div className="flex items-center justify-between w-full text-[8px] sm:text-xs tracking-[0.15em] sm:tracking-[0.25em] text-white/80 uppercase font-medium">
-          <span className="font-mono text-white font-semibold">
+          <span className="font-sans tabular-nums text-white font-semibold">
             {String(currentIndex + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}
           </span>
           <span className="truncate max-w-[160px] sm:max-w-[360px] text-stone-200 font-serif italic text-[10px] sm:text-xs normal-case tracking-normal">
             {slides[currentIndex]?.caption}
           </span>
-          <span className="font-mono text-[9px] text-white/60 tracking-widest hidden sm:inline">
+          <span className="font-sans text-[9px] text-white/60 tracking-widest hidden sm:inline">
             SANCTUARY
           </span>
-        </div>
-
-        {/* Clean Slide Indicator Dots */}
-        <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full pt-0.5">
-          {slides.map((_, idx) => {
-            const isActive = idx === currentIndex;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => goToSlide(idx)}
-                aria-label={`Jump to slide ${idx + 1}`}
-                className={`transition-all duration-300 rounded-full cursor-pointer ${
-                  isActive
-                    ? "w-6 sm:w-10 h-1 sm:h-1.5 bg-white shadow-xs"
-                    : "w-1.5 sm:w-2.5 h-1 sm:h-1.5 bg-white/40 hover:bg-white/70"
-                }`}
-              />
-            );
-          })}
         </div>
       </div>
     </section>

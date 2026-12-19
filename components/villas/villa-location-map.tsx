@@ -49,18 +49,17 @@ export function VillaLocationMap({
   const embedSrc = `https://maps.google.com/maps?q=${safeLat},${safeLng}&hl=en&z=16&t=${tCode}&output=embed`;
 
   return (
-    <div className="relative w-full h-[320px] sm:h-[380px] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E8E8E8] dark:border-[#383633] bg-[#F7F6F3] dark:bg-[#171717] shadow-xs">
+    <div className="relative isolate w-full h-[300px] sm:h-[380px] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E8E8E8] dark:border-[#383633] bg-[#F7F6F3] dark:bg-[#171717] shadow-xs">
       <iframe
         key={`${safeLat}-${safeLng}-${mapMode}`}
         title={`${villaName || "Villa"} - Google Maps Location`}
         src={embedSrc}
         width="100%"
         height="100%"
-        style={{ border: 0 }}
+        style={{ border: 0, width: "100%", height: "100%", display: "block" }}
         allowFullScreen
-        loading="lazy"
         referrerPolicy="no-referrer-when-downgrade"
-        className="w-full h-full absolute inset-0"
+        className="w-full h-full block"
       />
 
       {/* Map / Satellite Mode Toggle */}

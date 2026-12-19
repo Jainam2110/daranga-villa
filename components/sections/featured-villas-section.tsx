@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, Users, Bed, Bath, MapPin, ArrowRight } from "lucide-react";
+import { Users, Bed, Bath, MapPin, ArrowRight } from "lucide-react";
 import { Container } from "@/components/ui/container";
 import { VillaCardsCarousel } from "@/components/ui/villa-cards-carousel";
 import { Villa } from "@/types/villa";
@@ -38,12 +38,6 @@ function FeaturedVillaHeroCard({
     e?.preventDefault();
     e?.stopPropagation();
     setCurrentIdx((prev) => (prev < images.length - 1 ? prev + 1 : 0));
-  };
-
-  const handleDotClick = (e: React.MouseEvent, idx: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setCurrentIdx(idx);
   };
 
   // Smooth auto-slide effect (4.2s duration, pauses on hover or touch)
@@ -139,53 +133,13 @@ function FeaturedVillaHeroCard({
           </span>
         </div>
 
-        {/* Image Controls & Indicator */}
+        {/* Image Counter Indicator */}
         {images.length > 1 && (
-          <>
-            {/* Image Counter Badge */}
-            <div className="absolute top-6 right-6 z-20 pointer-events-none">
-              <span className="px-3 py-1 bg-black/60 backdrop-blur-md text-white text-xs font-mono tracking-wider font-medium rounded-full border border-white/10 shadow-xs">
-                {currentIdx + 1} / {images.length}
-              </span>
-            </div>
-
-            {/* Prev Button */}
-            <button
-              type="button"
-              onClick={handlePrev}
-              aria-label="Previous photo"
-              className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#202020]/75 hover:bg-[#202020] text-white border border-white/20 flex items-center justify-center transition-all duration-200 shadow-md opacity-0 group-hover/img:opacity-100 hover:scale-105 active:scale-95 focus:opacity-100"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-
-            {/* Next Button */}
-            <button
-              type="button"
-              onClick={handleNext}
-              aria-label="Next photo"
-              className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#202020]/75 hover:bg-[#202020] text-white border border-white/20 flex items-center justify-center transition-all duration-200 shadow-lg opacity-0 group-hover/img:opacity-100 hover:scale-105 active:scale-95 focus:opacity-100"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-
-            {/* Pagination Dots */}
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/40 backdrop-blur-xs border border-white/10">
-              {images.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={(e) => handleDotClick(e, idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  className={`transition-all duration-300 rounded-full ${
-                    idx === currentIdx
-                      ? "w-6 h-1.5 bg-white"
-                      : "w-1.5 h-1.5 bg-white/50 hover:bg-white"
-                  }`}
-                />
-              ))}
-            </div>
-          </>
+          <div className="absolute top-6 right-6 z-20 pointer-events-none">
+            <span className="px-3 py-1 bg-black/60 backdrop-blur-md text-white text-xs font-sans tabular-nums tracking-wider font-medium rounded-full border border-white/10 shadow-xs">
+              {currentIdx + 1} / {images.length}
+            </span>
+          </div>
         )}
       </div>
 

@@ -6,25 +6,36 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { HeroSection } from "@/components/sections/hero-section";
 import { HeroSearchBar } from "@/components/sections/hero-search-bar";
+import { VillaStoriesSection } from "@/components/sections/villa-stories-section";
 import { ExperienceCategoriesSection, EXPERIENCE_CATEGORIES } from "@/components/sections/experience-categories-section";
 import { TrustedPartnerSection } from "@/components/sections/trusted-partner-section";
 import { DarangaStandardSection } from "@/components/sections/daranga-standard-section";
 import { PromotionalStrip } from "@/components/ui/promotional-strip";
 import { FeaturedVillasSection } from "@/components/sections/featured-villas-section";
-import { AboutUsSection } from "@/components/sections/about-us-section";
+import { DarangaMotionSection } from "@/components/sections/daranga-motion-section";
+import { TrustStatsSection } from "@/components/sections/trust-stats-section";
 import { AboutUdaipurHomeSection } from "@/components/sections/about-udaipur-home-section";
 import { ExperiencesSection } from "@/components/sections/experiences-section";
+import { GallerySection } from "@/components/sections/gallery-section";
+import { GuestTestimonialsSection } from "@/components/sections/guest-testimonials-section";
+import { BookingCtaSection } from "@/components/sections/booking-cta-section";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
 import { Villa } from "@/types/villa";
 import { getPrimaryVillaImageUrl } from "@/lib/utils/image";
 import { HeroSlideData } from "@/lib/api/hero-slides";
+import type { GalleryPhotoData } from "@/types/gallery";
 
 interface HomePageClientProps {
   villas: Villa[];
   customHeroSlides?: HeroSlideData[];
+  customGalleryPhotos?: GalleryPhotoData[];
 }
 
-export function HomePageClient({ villas, customHeroSlides }: HomePageClientProps) {
+export function HomePageClient({
+  villas,
+  customHeroSlides,
+  customGalleryPhotos,
+}: HomePageClientProps) {
   const router = useRouter();
 
   // Search & Category Filter State
@@ -180,7 +191,7 @@ export function HomePageClient({ villas, customHeroSlides }: HomePageClientProps
         />
 
         {/* 3. Search Bar (Overlapping bottom edge of hero) */}
-        <div className="relative -mt-6 sm:-mt-8 z-30">
+        <div className="relative -mt-6 sm:-mt-8 z-40">
           <HeroSearchBar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
@@ -193,20 +204,22 @@ export function HomePageClient({ villas, customHeroSlides }: HomePageClientProps
           />
         </div>
 
-        {/* 4. Curated Udaipur Experiences Section (Replacing "Pick a Destination") */}
+        {/* 4. Villa Stories Quick Visual Tour Strip */}
+        <VillaStoriesSection
+          villas={villas}
+          onSelectVilla={handleSelectVilla}
+        />
+
+        {/* 5. Curated Udaipur Destination / Experience Categories */}
         <ExperienceCategoriesSection
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
         />
 
-        {/* 5. Soft Luxury Promotional / Offer Strip */}
-        <PromotionalStrip
-          message="Direct Booking Privilege • Complimentary artisanal breakfast & bespoke concierge hospitality with every stay"
-          ctaText="Explore Sanctuaries"
-          ctaHref="/villas"
-        />
+        {/* 6. Direct Booking Privilege Strip */}
+        <PromotionalStrip ctaHref="/villas" />
 
-        {/* 6. Featured Villas Section (Receives Live Filtered Results) */}
+        {/* 7. Featured Villas Section (Receives Live Filtered Results) */}
         <FeaturedVillasSection
           villas={filteredVillas}
           onSelectVilla={handleSelectVilla}
@@ -214,30 +227,47 @@ export function HomePageClient({ villas, customHeroSlides }: HomePageClientProps
           onClearFilter={handleClearAllFilters}
         />
 
-        {/* 7. The Daranga Standard Showcase (Signature Hospitality Features) */}
+        {/* 8. Interactive Sky-to-Pool Time Motion Showcase (hidden when filtering) */}
+        {!activeFilterLabel && villas.length > 0 && (
+          <DarangaMotionSection />
+        )}
+
+        {/* 9. Animated Trust Metrics Strip */}
+        <TrustStatsSection villas={villas} />
+
+        {/* 10. The Daranga Standard Showcase (Signature Hospitality Features) */}
         <ScrollReveal delay={100} direction="up">
           <DarangaStandardSection />
         </ScrollReveal>
 
-        {/* 8. Curated Resort Experiences (3D Cube Auto-Slider) */}
+        {/* 11. Curated Resort Experiences (3D Cube Auto-Slider) */}
+        <ExperiencesSection />
+
+        {/* 12. Visual Gallery Showcase + Lightbox */}
         <ScrollReveal delay={100} direction="up">
-          <ExperiencesSection />
+          <GallerySection
+            villas={villas}
+            customPhotos={customGalleryPhotos}
+          />
         </ScrollReveal>
 
-        {/* 9. Your Trusted Getaway Partner (3 Cards) */}
+        {/* 13. Guest Impressions & Reviews Carousel */}
+        <ScrollReveal delay={100} direction="up">
+          <GuestTestimonialsSection villas={villas} />
+        </ScrollReveal>
+
+        {/* 14. Your Trusted Getaway Partner (The Daranga Promise) */}
         <ScrollReveal delay={100} direction="up">
           <TrustedPartnerSection />
         </ScrollReveal>
 
-        {/* 10. About Udaipur Destination Banner (Just before Our Philosophy) */}
+        {/* 15. About Udaipur Destination Banner */}
         <ScrollReveal delay={100} direction="up">
           <AboutUdaipurHomeSection />
         </ScrollReveal>
 
-        {/* 11. About Us Section (OUR PHILOSOPHY) */}
-        <ScrollReveal delay={100} direction="up">
-          <AboutUsSection />
-        </ScrollReveal>
+        {/* 16. Pre-Footer Concierge Escape CTA */}
+        <BookingCtaSection onCheckAvailabilityClick={handleScrollToVillas} />
       </main>
 
       {/* 11. Footer */}

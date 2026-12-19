@@ -119,9 +119,11 @@ export function Navbar({
 
   const navLinks = [
     { label: "Villas", href: "/villas" },
-    { label: "About Us", href: "/about" },
+    { label: "Occasions", href: "/#experiences" },
+    { label: "Gallery", href: "/#gallery" },
+    { label: "Reviews", href: "/#reviews" },
     { label: "About Udaipur", href: "/about-udaipur" },
-    { label: "Experiences", href: "/#experiences" },
+    { label: "About Us", href: "/about" },
   ];
 
   return (

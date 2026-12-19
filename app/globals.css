@@ -2,9 +2,12 @@
 
 @custom-variant dark (&:is(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
+@theme inline {
+  --font-serif: var(--font-display), Georgia, serif;
+  --font-sans: var(--font-body), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 @theme {
-  --font-serif: var(--font-serif), "Playfair Display", Georgia, serif;
-  --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
 
   /* Primary Palette */
   --color-charcoal: #202020;
@@ -229,7 +232,7 @@ html.dark,
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  font-family: var(--font-sans);
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -238,7 +241,7 @@ body {
 
 /* Custom utility for serif font headers */
 .font-serif-heading {
-  font-family: var(--font-serif);
+  font-family: var(--font-display), Georgia, serif;
 }
 
 /* Editorial letter-spacing & line height */
@@ -407,4 +410,30 @@ body {
   transform: translateY(-4px);
   box-shadow: 0 16px 36px -12px rgba(32, 32, 32, 0.08),
               0 0 1px 1px rgba(232, 232, 232, 0.8);
+}
+
+/* 7. Seamless Running Marquee Strip */
+@keyframes marqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
 }

@@ -45,6 +45,7 @@ export function AdminHeader({
     if (pathname.includes("payments")) return "Payments";
     if (pathname.includes("settings")) return "Settings";
     if (pathname.includes("hero-slides")) return "Hero Slides";
+    if (pathname.includes("gallery")) return "Daranga Gallery";
     return "Dashboard";
   };
 

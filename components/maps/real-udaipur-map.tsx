@@ -74,18 +74,23 @@ export function RealUdaipurMap({
   return (
     <div className="relative w-full h-full bg-white dark:bg-[#202020] overflow-hidden rounded-[12px] select-none border border-[#E8E6E2] dark:border-[#383633] flex flex-col shadow-xs">
       {/* 1. Pure Interactive Google Map Iframe Container */}
-      <div className="relative w-full h-full flex-1 overflow-hidden bg-[#F7F6F3] dark:bg-[#171717]">
+      <div className="relative isolate w-full h-full flex-1 overflow-hidden bg-[#F7F6F3] dark:bg-[#171717]">
         <iframe
           key={`${activeLoc.id}-${mapMode}-${activeLoc.coordinates?.lat}-${activeLoc.coordinates?.lng}`}
           title={`${activeLoc.name} - Google Maps Location`}
           src={getEmbedSrc()}
           width="100%"
           height="100%"
-          style={{ border: 0, minHeight: "100%", filter: "contrast(1.02) saturate(1.02)" }}
+          style={{
+            border: 0,
+            width: "100%",
+            height: "100%",
+            display: "block",
+            filter: "contrast(1.02) saturate(1.02)",
+          }}
           allowFullScreen={true}
-          loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
-          className="w-full h-full absolute inset-0"
+          className="w-full h-full block"
         />
       </div>
 

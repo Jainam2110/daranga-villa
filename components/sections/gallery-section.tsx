@@ -1,95 +1,108 @@
 "use client";
 
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import Image from "next/image";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { Container } from "@/components/ui/container";
 import { Lightbox } from "@/components/ui/lightbox";
 import { Villa } from "@/types/villa";
+import type { GalleryPhotoData } from "@/types/gallery";
 
 interface GallerySectionProps {
   villas?: Villa[];
+  customPhotos?: GalleryPhotoData[];
 }
 
-export function GallerySection({ villas = [] }: GallerySectionProps) {
-  // Extract all valid image URLs from villas
-  const villaImages: string[] = [];
-  villas.forEach((v) => {
-    if (Array.isArray(v.images)) {
-      v.images.forEach((img) => {
-        if (typeof img === "string" && img.startsWith("http")) {
-          villaImages.push(img);
-        } else if (img && typeof img === "object" && "url" in img) {
-          const u = (img as { url: string }).url;
-          if (u && u.startsWith("http")) villaImages.push(u);
-        }
-      });
-    }
-  });
+interface DisplayPhoto {
+  id: string;
+  url: string;
+  title: string;
+}
 
-  const defaultGalleryImages = [
-    "/images/hero/heroimg.webp",
-    "/images/villas/WhatsApp Image 2026-10-05 at 12.10.38.jpeg",
-    "/images/villas/WhatsApp Image 2026-10-05 at 12.10.39 (2).jpeg",
-    "/images/villas/WhatsApp Image 2026-10-05 at 12.10.39 (1).jpeg",
-    "/images/villas/WhatsApp Image 2026-10-05 at 12.10.39.jpeg",
-  ];
+const DEFAULT_GALLERY_IMAGES: DisplayPhoto[] = [
+  {
+    id: "default-1",
+    url: "/images/hero/heroimg.webp",
+    title: "The Grand Sanctuary Estate",
+  },
+  {
+    id: "default-2",
+    url: "/images/occasions/pool-party.jpg",
+    title: "Private Infinity Pool Deck",
+  },
+  {
+    id: "default-3",
+    url: "/images/occasions/honeymoon.jpg",
+    title: "Aravalli Sunset Suites",
+  },
+  {
+    id: "default-4",
+    url: "/images/occasions/celebrations.jpg",
+    title: "Twilight Garden Dining",
+  },
+  {
+    id: "default-5",
+    url: "/images/occasions/family-vacation.jpg",
+    title: "Manicured Villa Lawns",
+  },
+];
 
-  const galleryImages =
-    villaImages.length > 0 ? Array.from(new Set(villaImages)) : defaultGalleryImages;
-
+export function GallerySection({
+  villas = [],
+  customPhotos = [],
+}: GallerySectionProps) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [viewAllModalOpen, setViewAllModalOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const sliderRef = useRef<HTMLDivElement>(null);
 
-  // Mobile Swipe Carousel state
-  const mobileGalleryRef = useRef<HTMLDivElement>(null);
-  const [activeMobileIndex, setActiveMobileIndex] = useState(0);
+  const photos: DisplayPhoto[] = useMemo(() => {
+    if (customPhotos.length > 0) {
+      return customPhotos.map((p) => ({
+        id: p.id,
+        url: p.url,
+        title: p.title || "Daranga Villas",
+      }));
+    }
 
-  const handleMobileScroll = useCallback(() => {
-    const el = mobileGalleryRef.current;
-    if (!el || galleryImages.length <= 1) return;
-    const slideWidth = el.offsetWidth;
-    if (slideWidth <= 0) return;
-    const newIdx = Math.min(
-      Math.max(Math.round(el.scrollLeft / slideWidth), 0),
-      galleryImages.length - 1
-    );
-    setActiveMobileIndex(newIdx);
-  }, [galleryImages.length]);
+    const villaImages: DisplayPhoto[] = [];
+    const seenUrls = new Set<string>();
 
-  const scrollToGalleryIndex = (idx: number) => {
-    const el = mobileGalleryRef.current;
-    if (!el) return;
-    const slideWidth = el.offsetWidth;
-    el.scrollTo({
-      left: idx * slideWidth,
-      behavior: "smooth",
-    });
-    setActiveMobileIndex(idx);
-  };
-
-  const touchStartX = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchStartY.current = e.touches[0].clientY;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return;
-    const diffX = touchStartX.current - e.changedTouches[0].clientX;
-    const diffY = touchStartY.current - e.changedTouches[0].clientY;
-
-    if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 40) {
-      if (diffX > 0 && activeMobileIndex < galleryImages.length - 1) {
-        scrollToGalleryIndex(activeMobileIndex + 1);
-      } else if (diffX < 0 && activeMobileIndex > 0) {
-        scrollToGalleryIndex(activeMobileIndex - 1);
+    for (const v of villas) {
+      if (villaImages.length >= 5) break;
+      if (!Array.isArray(v.images)) continue;
+      for (const img of v.images) {
+        const url =
+          typeof img === "string"
+            ? img
+            : img && typeof img === "object" && "url" in img
+            ? (img as { url: string }).url
+            : "";
+        if (url && url.startsWith("http") && !seenUrls.has(url)) {
+          seenUrls.add(url);
+          villaImages.push({
+            id: `${v._id || v.id || "villa"}-gallery`,
+            url,
+            title: v.name || "Daranga Sanctuary",
+          });
+          break;
+        }
       }
     }
 
-    touchStartX.current = null;
-    touchStartY.current = null;
+    return villaImages.length > 0 ? villaImages : DEFAULT_GALLERY_IMAGES;
+  }, [customPhotos, villas]);
+
+  const lightboxUrls = useMemo(() => photos.map((p) => p.url), [photos]);
+
+  const handleSlide = (direction: "prev" | "next") => {
+    const el = sliderRef.current;
+    if (!el) return;
+    const step = Math.max(el.clientWidth * 0.72, 260);
+    el.scrollBy({
+      left: direction === "next" ? step : -step,
+      behavior: "smooth",
+    });
   };
 
   const handleOpenLightbox = (index: number) => {
@@ -98,111 +111,129 @@ export function GallerySection({ villas = [] }: GallerySectionProps) {
   };
 
   return (
-    <section id="gallery" className="py-10 sm:py-14 lg:py-16 bg-[var(--bg-primary)] text-[var(--text-primary)]">
+    <section
+      id="gallery"
+      className="py-12 sm:py-16 lg:py-20 bg-[#FCFBF9] dark:bg-[#171717] text-[#202020] dark:text-white border-t border-[#E8E8E8] dark:border-[#383838] scroll-mt-20"
+    >
       <Container>
-        {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-10 space-y-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.25em] text-[var(--accent)] block">
-            VISUAL PORTFOLIO
-          </span>
-          <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-[var(--text-primary)] tracking-tight">
-            A Glimpse into Paradise.
-          </h2>
-          <p className="text-[var(--text-secondary)] text-xs sm:text-sm font-light leading-relaxed">
-            Take a visual tour of our private residences, serene infinity pools, lush gardens, and luxury living spaces.
-          </p>
-        </div>
+        {/* Centered Dual-Tone Heading (Oru Gallery Style) */}
+        <h2 className="text-center font-serif text-3xl sm:text-4xl lg:text-5xl font-normal tracking-tight mb-7 sm:mb-9 select-none">
+          <span className="text-[#202020] dark:text-white">Daranga </span>
+          <span className="text-[#C89D7C] dark:text-[#EFA1AA]">Gallery</span>
+        </h2>
 
-        {/* Mobile Swipeable Gallery (< sm) */}
-        <div className="block sm:hidden">
-          <div className="relative w-full rounded-[8px] overflow-hidden border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl">
-            <div
-              ref={mobileGalleryRef}
-              onScroll={handleMobileScroll}
-              onTouchStart={handleTouchStart}
-              onTouchEnd={handleTouchEnd}
-              className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none scroll-touch-pan w-full aspect-[16/10]"
+        {/* Clean Horizontal Peek Slider */}
+        <div
+          ref={sliderRef}
+          className="flex gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory scrollbar-none scroll-touch-pan"
+        >
+          {photos.map((photo, idx) => (
+            <button
+              key={photo.id}
+              type="button"
+              onClick={() => handleOpenLightbox(idx)}
+              className="group relative w-[72%] sm:w-[42%] lg:w-[30%] flex-shrink-0 aspect-square snap-start overflow-hidden rounded-xl bg-[#EAE6E1] dark:bg-[#202020] cursor-pointer focus:outline-none"
             >
-              {galleryImages.map((imgUrl, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => handleOpenLightbox(idx)}
-                  className="w-full h-full flex-shrink-0 snap-center relative cursor-pointer bg-[#202020] dark:bg-[#171717]"
-                >
-                  <Image
-                    src={imgUrl}
-                    alt={`Estate Gallery Photo ${idx + 1}`}
-                    fill
-                    priority={idx === 0}
-                    sizes="100vw"
-                    className="object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
-                </div>
-              ))}
-            </div>
-
-            {/* Mobile Photo Counter Badge */}
-            {galleryImages.length > 1 && (
-              <div className="absolute bottom-3 right-3 pointer-events-none z-10">
-                <span className="px-2.5 py-1 bg-[var(--bg-primary)]/90 backdrop-blur-xs border border-[var(--border-color)] rounded-[4px] text-[10px] font-semibold text-[var(--accent)] uppercase tracking-wider shadow-md">
-                  {activeMobileIndex + 1} / {galleryImages.length}
-                </span>
-              </div>
-            )}
-
-            {/* Mobile Pagination Dots */}
-            {galleryImages.length > 1 && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 pointer-events-none">
-                {galleryImages.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`transition-all duration-300 rounded-full ${idx === activeMobileIndex
-                        ? "w-4 h-1.5 bg-[var(--accent)]"
-                        : "w-1.5 h-1.5 bg-[var(--bg-primary)]/80 border border-[var(--border-color)]"
-                      }`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+              <Image
+                src={photo.url}
+                alt={photo.title || `Daranga Gallery Photo ${idx + 1}`}
+                fill
+                unoptimized
+                sizes="(max-width: 640px) 72vw, (max-width: 1024px) 42vw, 30vw"
+                className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+            </button>
+          ))}
         </div>
 
-        {/* Desktop / Tablet Asymmetric Editorial Gallery Grid (sm+) */}
-        <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {galleryImages.map((imgUrl, idx) => {
-            const isFeatured = idx === 0;
-            return (
-              <div
-                key={idx}
-                onClick={() => handleOpenLightbox(idx)}
-                className={`group relative w-full overflow-hidden bg-[var(--bg-secondary)] cursor-pointer rounded-[6px] border border-[var(--border-color)] shadow-xl ${isFeatured
-                    ? "sm:col-span-2 aspect-[16/9]"
-                    : "aspect-[4/3]"
-                  }`}
-              >
-                <Image
-                  src={imgUrl}
-                  alt={`Estate Gallery Photo ${idx + 1}`}
-                  fill
-                  sizes="(max-width: 1024px) 50vw, 33vw"
-                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-[var(--bg-primary)]/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-                  <div className="px-4 py-2 bg-[var(--accent)] text-[var(--bg-primary)] text-xs uppercase tracking-[0.2em] font-bold rounded-[6px] shadow-lg">
-                    EXPAND PHOTO
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        {/* Minimalist Bottom Navigation: <-  View All  -> */}
+        <div className="mt-6 sm:mt-8 flex items-center justify-center gap-7 sm:gap-9 select-none">
+          <button
+            type="button"
+            onClick={() => handleSlide("prev")}
+            aria-label="Previous gallery photos"
+            className="p-2 text-[#202020] dark:text-white hover:text-[#C89D7C] dark:hover:text-[#EFA1AA] transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5 stroke-[1.75]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewAllModalOpen(true)}
+            className="text-sm font-medium text-[#202020] dark:text-white hover:text-[#C89D7C] dark:hover:text-[#EFA1AA] transition-colors cursor-pointer"
+          >
+            View All
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSlide("next")}
+            aria-label="Next gallery photos"
+            className="p-2 text-[#202020] dark:text-white hover:text-[#C89D7C] dark:hover:text-[#EFA1AA] transition-colors cursor-pointer"
+          >
+            <ArrowRight className="w-5 h-5 stroke-[1.75]" />
+          </button>
         </div>
       </Container>
+
+      {/* View All Gallery Modal */}
+      {viewAllModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Daranga Gallery"
+          onClick={() => setViewAllModalOpen(false)}
+          className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl max-h-[86vh] rounded-2xl bg-[#FCFBF9] dark:bg-[#171717] border border-[#E8E8E8] dark:border-[#383838] overflow-hidden flex flex-col shadow-2xl"
+          >
+            <div className="px-5 py-4 border-b border-[#E8E8E8] dark:border-[#383838] flex items-center justify-between">
+              <h3 className="font-serif text-xl sm:text-2xl font-normal">
+                <span className="text-[#202020] dark:text-white">Daranga </span>
+                <span className="text-[#C89D7C] dark:text-[#EFA1AA]">Gallery</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setViewAllModalOpen(false)}
+                aria-label="Close gallery"
+                className="p-2 rounded-full text-[#555555] hover:text-[#202020] dark:text-[#BDBDBD] dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+              {photos.map((photo, idx) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => {
+                    setViewAllModalOpen(false);
+                    handleOpenLightbox(idx);
+                  }}
+                  className="relative aspect-square rounded-xl overflow-hidden bg-[#EAE6E1] dark:bg-[#202020] group cursor-pointer"
+                >
+                  <Image
+                    src={photo.url}
+                    alt={photo.title || `Daranga Gallery Photo ${idx + 1}`}
+                    fill
+                    unoptimized
+                    sizes="(max-width: 640px) 50vw, 25vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Lightbox Modal */}
       <Lightbox
         isOpen={lightboxOpen}
-        images={galleryImages}
+        images={lightboxUrls}
         currentIndex={currentIndex}
         onClose={() => setLightboxOpen(false)}
         onNavigate={(newIndex) => setCurrentIndex(newIndex)}
