@@ -7,15 +7,15 @@ import Link from "next/link";
 export interface DarangaLogoProps {
   /**
    * Layout variant:
-   * - "horizontal" / "stacked" / "seal": Full official brand logo emblem
-   * - "monogram": Icon mark only (villa + mountain + sun illustration)
+   * - "horizontal" / "stacked" / "seal": Full official Daranga Villas logo (mark + wordmark)
+   * - "monogram": Square icon mark only
    */
   variant?: "horizontal" | "stacked" | "monogram" | "seal";
   /**
    * Color theme:
-   * - "auto": Adapts automatically to Light / Dark mode
-   * - "gold" / "white": Uses high-contrast light/gold version for dark hero backgrounds
-   * - "dark": Uses dark charcoal version for light surfaces
+   * - "auto": Dark charcoal ink on light surfaces, crisp white ink on dark mode
+   * - "gold" / "white": Crisp white ink for dark hero overlays & dark surfaces
+   * - "dark": Dark charcoal ink for light surfaces
    */
   theme?: "auto" | "gold" | "dark" | "white";
   /**
@@ -23,7 +23,7 @@ export interface DarangaLogoProps {
    */
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   /**
-   * Optional boolean to toggle subtitle (kept for backward-compatibility)
+   * Optional boolean kept for backward-compatibility
    */
   withTagline?: boolean;
   /**
@@ -48,61 +48,73 @@ export function DarangaLogo({
   asLink = false,
   onClick,
 }: DarangaLogoProps) {
-  // Size classes based on aspect ratio 2:1 (1024x512)
   const getSizeClasses = () => {
     if (variant === "monogram") {
       switch (size) {
         case "xs":
-          return "h-6 w-8 sm:h-7 sm:w-9";
+          return "h-6 w-6 sm:h-7 sm:w-7 aspect-square";
         case "sm":
-          return "h-8 w-11 sm:h-10 sm:w-14";
+          return "h-8 w-8 sm:h-9 sm:w-9 aspect-square";
         case "lg":
-          return "h-14 w-20 sm:h-18 sm:w-24";
+          return "h-12 w-12 sm:h-14 sm:w-14 aspect-square";
         case "xl":
-          return "h-20 w-28 sm:h-24 sm:w-34";
+          return "h-16 w-16 sm:h-20 sm:w-20 aspect-square";
         case "md":
         default:
-          return "h-10 w-14 sm:h-12 sm:w-16";
+          return "h-9 w-9 sm:h-11 sm:w-11 aspect-square";
       }
     }
 
+    // Horizontal logo (daranga-logo-transparent.png is 978x172)
     switch (size) {
       case "xs":
-        return "h-7 w-15 sm:h-8 sm:w-17";
+        return "h-5 sm:h-6 aspect-[978/172]";
       case "sm":
-        return "h-9 w-20 sm:h-11 sm:w-24";
+        return "h-6 sm:h-7 aspect-[978/172]";
       case "lg":
-        return "h-16 w-35 sm:h-20 sm:w-44 lg:h-24 lg:w-52";
+        return "h-9 sm:h-11 lg:h-12 max-w-full aspect-[978/172]";
       case "xl":
-        return "h-24 w-52 sm:h-32 sm:w-70 lg:h-40 lg:w-88";
+        return "h-12 sm:h-14 lg:h-16 max-w-full aspect-[978/172]";
       case "md":
       default:
-        return "h-11 w-24 sm:h-13 sm:w-28 xl:h-15 xl:w-33";
+        return "h-7 sm:h-8 xl:h-9 aspect-[978/172]";
     }
   };
 
   const sizeClass = getSizeClasses();
+  const isLightOnly = theme === "dark";
+  const isDarkOnly = theme === "gold" || theme === "white";
 
-  // If icon-only mark
+  const lightVisibilityClass = isDarkOnly
+    ? "hidden"
+    : isLightOnly
+    ? "block"
+    : "block dark:hidden";
+
+  const darkVisibilityClass = isLightOnly
+    ? "hidden"
+    : isDarkOnly
+    ? "block"
+    : "hidden dark:block";
+
   if (variant === "monogram") {
-    const isLightOnly = theme === "dark";
-    const isDarkOnly = theme === "gold" || theme === "white";
-
     const content = (
-      <div className={`relative inline-flex items-center justify-center ${sizeClass} ${className}`}>
+      <div className={`relative inline-flex items-center justify-center flex-shrink-0 ${sizeClass} ${className}`}>
         <Image
-          src="/brand/daranga-icon-mark.webp"
-          alt="Daranga Villa Icon"
+          src="/brand/daranga-icon-mark.png"
+          alt="Daranga Villas"
           fill
-          sizes="96px"
+          sizes="80px"
           priority
-          className={`object-contain transition-transform duration-300 group-hover:scale-105 ${
-            isDarkOnly
-              ? "block filter brightness-110 drop-shadow-md"
-              : isLightOnly
-              ? "block"
-              : "block dark:filter dark:brightness-110"
-          }`}
+          className={`object-contain transition-transform duration-300 group-hover:scale-105 ${lightVisibilityClass}`}
+        />
+        <Image
+          src="/brand/daranga-icon-mark-white.png"
+          alt="Daranga Villas"
+          fill
+          sizes="80px"
+          priority
+          className={`object-contain transition-transform duration-300 group-hover:scale-105 ${darkVisibilityClass}`}
         />
       </div>
     );
@@ -113,7 +125,7 @@ export function DarangaLogo({
           href="/"
           onClick={onClick}
           className="group inline-flex items-center cursor-pointer select-none focus:outline-none"
-          aria-label="Daranga Villa Home"
+          aria-label="Daranga Villas Home"
         >
           {content}
         </Link>
@@ -126,42 +138,23 @@ export function DarangaLogo({
     );
   }
 
-  // Full official logo emblem
-  const isLightOnly = theme === "dark";
-  const isDarkOnly = theme === "gold" || theme === "white";
-
   const content = (
-    <div className={`relative inline-flex items-center justify-center ${sizeClass} ${className}`}>
-      {/* Light Surface Logo (Transparent background with charcoal text) */}
+    <div className={`relative inline-flex items-center justify-center flex-shrink-0 ${sizeClass} ${className}`}>
       <Image
-        src="/brand/daranga-logo-transparent.webp"
+        src="/brand/daranga-logo-transparent.png"
         alt="Daranga Villas"
         fill
-        sizes="(max-width: 768px) 160px, 240px"
+        sizes="(max-width: 768px) 220px, 340px"
         priority
-        className={`object-contain transition-transform duration-300 group-hover:scale-105 ${
-          isDarkOnly
-            ? "hidden"
-            : isLightOnly
-            ? "block"
-            : "block dark:hidden"
-        }`}
+        className={`object-contain transition-transform duration-300 group-hover:scale-[1.02] ${lightVisibilityClass}`}
       />
-
-      {/* Dark Surface / Hero Overlay Logo (Clean warm champagne text & radiant illumination) */}
       <Image
-        src="/brand/daranga-logo-white.webp"
+        src="/brand/daranga-logo-white.png"
         alt="Daranga Villas"
         fill
-        sizes="(max-width: 768px) 160px, 240px"
+        sizes="(max-width: 768px) 220px, 340px"
         priority
-        className={`object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)] ${
-          isLightOnly
-            ? "hidden"
-            : isDarkOnly
-            ? "block"
-            : "hidden dark:block"
-        }`}
+        className={`object-contain transition-transform duration-300 group-hover:scale-[1.02] drop-shadow-[0_1px_6px_rgba(0,0,0,0.35)] ${darkVisibilityClass}`}
       />
     </div>
   );
@@ -172,7 +165,7 @@ export function DarangaLogo({
         href="/"
         onClick={onClick}
         className="group inline-flex items-center cursor-pointer select-none focus:outline-none"
-        aria-label="Daranga Villa Home"
+        aria-label="Daranga Villas Home"
       >
         {content}
       </Link>

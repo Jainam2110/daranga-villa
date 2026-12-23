@@ -1355,12 +1355,47 @@ export function AdminBookingsManagementClient({
               </div>
             </div>
 
+            {/* Inline Cancel Confirmation */}
+            {showCancelConfirm &&
+              selectedBooking.status !== "CANCELLED" &&
+              selectedBooking.status !== "REJECTED" && (
+                <div className="p-3.5 rounded-xl bg-[#C94A4A]/10 border border-[#C94A4A]/30 space-y-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-[#C94A4A] uppercase tracking-wider">
+                      Confirm Reservation Cancellation
+                    </p>
+                    <p className="text-xs text-[#202020] dark:text-[#FCFBF8]">
+                      Are you sure you want to cancel booking #{selectedBooking._id.slice(-8).toUpperCase()}? Any active payment hold will be released immediately and these dates will become available again.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCancelBooking}
+                      disabled={isUpdatingStatus}
+                      className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#C94A4A] hover:bg-[#B23B3B] disabled:opacity-50 text-white cursor-pointer"
+                    >
+                      {isUpdatingStatus ? "Cancelling..." : "Confirm Cancel"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelConfirm(false)}
+                      disabled={isUpdatingStatus}
+                      className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#DAD7D1] dark:border-[#383633] bg-white dark:bg-[#202020] text-[#202020] dark:text-[#FCFBF8] hover:bg-[#F7F6F3] dark:hover:bg-[#171717] disabled:opacity-50 cursor-pointer"
+                    >
+                      Keep Booking
+                    </button>
+                  </div>
+                </div>
+              )}
+
             {/* Modal Footer */}
             <div className="pt-3 border-t border-[#E8E8E8] dark:border-[#383633] flex items-center justify-between">
               {selectedBooking.status !== "CANCELLED" &&
               selectedBooking.status !== "REJECTED" &&
               !showCancelConfirm ? (
                 <button
+                  type="button"
                   onClick={() => setShowCancelConfirm(true)}
                   className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#C94A4A]/10 text-[#C94A4A] border border-[#C94A4A]/30 hover:bg-[#C94A4A]/20 cursor-pointer"
                 >

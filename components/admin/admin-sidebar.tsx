@@ -86,7 +86,7 @@ export function AdminSidebar({
       {/* Brand Header */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-[#383633]">
         <Link href="/admin/dashboard" className="flex items-center gap-3 group">
-          <DarangaLogo variant="monogram" size="sm" />
+          <DarangaLogo variant="monogram" size="sm" theme="white" />
           <div className="flex flex-col">
             <span className="font-serif text-sm sm:text-base font-normal tracking-[0.2em] text-[#FFFFFF] leading-tight">
               DARANGA VILLA
